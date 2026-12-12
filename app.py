@@ -922,13 +922,13 @@ if parsed_df.empty:
 # =========================================================================================================================
 # =========================================================================================================================
 # ==========================================
-# 9. PURE NATIVE STREAMLIT FILTERS (Checkboxes + Global Day-Hour Exceptions)
+# 9. PURE NATIVE STREAMLIT FILTERS (Checkboxes + Global Included/Excepted Hours)
 # ==========================================
 for exp_key in ["exp_day", "exp_avail", "exp_halls", "exp_teachers"]:
     if exp_key not in st.session_state:
         st.session_state[exp_key] = False
 
-# Initialize preset checkboxes, global exceptions, and per-day filter states once
+# Initialize preset checkboxes, global slot overrides, and per-day filter states once
 for preset_key in [
     "preset_all",
     "preset_morning",
@@ -939,6 +939,8 @@ for preset_key in [
     if preset_key not in st.session_state:
         st.session_state[preset_key] = False
 
+if "global_included" not in st.session_state:
+    st.session_state["global_included"] = ""
 if "global_exceptions" not in st.session_state:
     st.session_state["global_exceptions"] = ""
 
@@ -952,22 +954,21 @@ if "prev_slide_2" not in st.session_state:
     st.session_state["prev_slide_2"] = (8, 12)
 
 
-def parse_excepted_slots(exception_str):
+def parse_day_hour_slots(slot_str):
     """
-    Parses global Day-Hour exceptions into a set of (day, hour) tuples.
+    Parses global Day-Hour inputs into a set of (day, hour) tuples.
     Supports formats like: '2-10', '2-10, 1-11', '2- 08', '2-8&9', '2-10 & 3-11', '2-10:00', and Arabic numerals.
     """
-    if not exception_str or not str(exception_str).strip():
+    if not slot_str or not str(slot_str).strip():
         return set()
 
     arabic_to_western = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
-    cleaned = str(exception_str).translate(arabic_to_western)
+    cleaned = str(slot_str).translate(arabic_to_western)
     cleaned = cleaned.replace("–", "-").replace("—", "-")
     # Strip minute parts (e.g., 2-10:00 -> 2-10)
     cleaned = re.sub(r":\d+", "", cleaned)
 
     slots = set()
-    # Matches Day-Hour (and optional chained &Hours on the same day without grabbing the next Day-Hour pair)
     pattern = r"(\d+)\s*-\s*(\d+(?:\s*&\s*\d+(?!\s*-))*)"
     for day_str, hours_group in re.findall(pattern, cleaned):
         day_num = int(day_str)
@@ -980,7 +981,7 @@ def _active_base_range():
     if st.session_state.get("preset_all"):
         return (8, 17)
     if st.session_state.get("preset_morning"):
-        return (8, 13)
+        return (8, 12)
     if st.session_state.get("preset_evening"):
         return (13, 17)
     prev = st.session_state.get("prev_slide_2", (8, 12))
@@ -990,7 +991,7 @@ def _active_base_range():
 def on_range_preset_change(selected_key):
     range_map = {
         "preset_all": (8, 17),
-        "preset_morning": (8, 13),
+        "preset_morning": (8, 12),
         "preset_evening": (13, 17),
     }
     if not st.session_state[selected_key]:
@@ -1072,7 +1073,7 @@ def on_manual_day_change(day_num):
 
     for k, expected in [
         ("preset_all", (8, 17)),
-        ("preset_morning", (8, 13)),
+        ("preset_morning", (8, 12)),
         ("preset_evening", (13, 17)),
     ]:
         if st.session_state[k]:
@@ -1126,10 +1127,21 @@ with st.sidebar.expander("⚙️ Filter By Day & Time", expanded=st.session_stat
             on_change=on_except_mon_change,
         )
 
-    # --- Single Global Excepted Hours Input ---
+    # --- Global Included & Excepted Hours ---
     with st.container(border=True):
         st.markdown(
-            "<div style='font-size: 13px; color: #cccccc; padding-bottom: 12px;'>Excepted Hours</div>",
+            "<div style='font-size: 13px; color: #cccccc; padding-bottom: 12px;'>Included Hours</div>",
+            unsafe_allow_html=True,
+        )
+        global_included_str = st.text_input(
+            "Global Included Hours",
+            placeholder="e.g. 2-13, 3-14",
+            key="global_included",
+            label_visibility="collapsed",
+        )
+
+        st.markdown(
+            "<div style='font-size: 13px; color: #cccccc; padding-top: 8px; padding-bottom: 12px;'>Excepted Hours</div>",
             unsafe_allow_html=True,
         )
         global_exception_str = st.text_input(
@@ -1172,21 +1184,22 @@ with st.sidebar.expander("⚙️ Filter By Day & Time", expanded=st.session_stat
 
             day_filters[day_num] = {"range": time_range} if is_on else None
 
-excepted_slots = parse_excepted_slots(global_exception_str)
+included_slots = parse_day_hour_slots(global_included_str)
+excepted_slots = parse_day_hour_slots(global_exception_str)
 
 
 def is_valid_time(row):
     day = int(row["day"])
     start = int(row["start_time"])
+    if (day, start) in excepted_slots:
+        return False
+    if (day, start) in included_slots:
+        return True
     config = day_filters.get(day)
     if config is None:
         return False
     r_start, r_end = config["range"]
-    if not (r_start <= start <= r_end):
-        return False
-    if (day, start) in excepted_slots:
-        return False
-    return True
+    return r_start <= start <= r_end
 
 
 is_valid_mask = parsed_df.apply(is_valid_time, axis=1)
