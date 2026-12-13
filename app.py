@@ -1387,24 +1387,30 @@ with st.sidebar.expander("📋 Copy Teachers List", expanded=False):
 
     for subj in selected_subjects:
         subj_name = subject_name_map.get(subj, subj)
-        raw_teachers = (
-            source_df[source_df["CODE"].astype(str) == subj]["TEACHER"]
-            .dropna()
-            .astype(str)
-            .unique()
-        )
-        teachers = sorted(
-            t.strip()
-            for t in raw_teachers
-            if t.strip() and t.strip().upper() != "TBD"
-        )
+        subj_rows = source_df[source_df["CODE"].astype(str) == subj]
 
+        teachers_set = set()
+        has_tbd = False
+
+        for raw_t in subj_rows["TEACHER"].fillna("").astype(str):
+            t = raw_t.strip()
+            if not t or t.upper() == "TBD" or "لم يحدد" in t:
+                has_tbd = True
+            else:
+                teachers_set.add(t)
+
+        teachers = sorted(teachers_set)
         lines = [f"الأساتذة المحددون لمادة {subj_name}:"]
+
         if teachers:
             for idx, teacher_name in enumerate(teachers, start=1):
                 lines.append(f"{idx}- {teacher_name}")
+            if has_tbd:
+                lines.append("ودكاترة لم يتم تحديدهم من قبل الكلية")
+        elif has_tbd:
+            lines.append("لم يتم تحديد الأساتذة من قبل الكلية بعد")
         else:
-            lines.append("لا يوجد أساتذة محددون")
+            lines.append("لا توجد شعب مطابقة للفلاتر الحالية")
 
         blocks_text.append("\n".join(lines))
 
