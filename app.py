@@ -1341,6 +1341,75 @@ for subj, rules in subject_rules.items():
             )
         ]
 
+# ==========================================
+# 11B. SIDEBAR - COPY TEACHERS LIST
+# ==========================================
+with st.sidebar.expander("📋 Copy Teachers List", expanded=False):
+    st.markdown(
+        """
+        <style>
+            [data-testid="stSidebar"] [data-testid="stCode"] pre,
+            [data-testid="stSidebar"] [data-testid="stCode"] code {
+                direction: rtl !important;
+                text-align: right !important;
+                font-family: 'Tajawal', sans-serif !important;
+                white-space: pre-wrap !important;
+                font-size: 13px !important;
+                line-height: 1.7 !important;
+            }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    use_filtered_teachers = st.checkbox(
+        "Apply current filters", value=False, key="copy_teachers_filtered"
+    )
+    source_df = valid_blocks_df if use_filtered_teachers else raw_df
+
+    subject_name_map = {}
+    for subj in all_subjects:
+        row_match = raw_df[raw_df["CODE"].astype(str) == subj]
+        subject_name_map[subj] = (
+            row_match["NAME"].iloc[0] if not row_match.empty else subj
+        )
+
+    copy_scope = st.selectbox(
+        "Subject",
+        options=["All Subjects"] + all_subjects,
+        format_func=lambda x: "All Subjects" if x == "All Subjects" else subject_name_map.get(x, x),
+        key="copy_teachers_scope",
+        label_visibility="collapsed",
+    )
+
+    selected_subjects = all_subjects if copy_scope == "All Subjects" else [copy_scope]
+    blocks_text = []
+
+    for subj in selected_subjects:
+        subj_name = subject_name_map.get(subj, subj)
+        raw_teachers = (
+            source_df[source_df["CODE"].astype(str) == subj]["TEACHER"]
+            .dropna()
+            .astype(str)
+            .unique()
+        )
+        teachers = sorted(
+            t.strip()
+            for t in raw_teachers
+            if t.strip() and t.strip().upper() != "TBD"
+        )
+
+        lines = [f"الأساتذة المحددون لمادة {subj_name}:"]
+        if teachers:
+            for idx, teacher_name in enumerate(teachers, start=1):
+                lines.append(f"{idx}- {teacher_name}")
+        else:
+            lines.append("لا يوجد أساتذة محددون")
+
+        blocks_text.append("\n".join(lines))
+
+    final_teachers_text = "\n\n".join(blocks_text)
+    st.code(final_teachers_text, language=None)
 
 
 # ==========================================
