@@ -190,10 +190,16 @@ if "live_html_data" not in st.session_state:
     st.session_state.live_html_data = None
 if "waiting_for_captcha" not in st.session_state:
     st.session_state.waiting_for_captcha = False
+if "sso_logged_in" not in st.session_state:
+    st.session_state.sso_logged_in = False
+if "portal_user" not in st.session_state:
+    st.session_state.portal_user = ""
 if "live_driver" not in st.session_state:
     st.session_state.live_driver = None
 if "captcha_img_bytes" not in st.session_state:
     st.session_state.captcha_img_bytes = None
+if "sync_notice" not in st.session_state:
+    st.session_state.sync_notice = None
 
 # ==========================================
 # 3. GET SYNC TIME FOR UI
@@ -466,7 +472,37 @@ st.markdown(
 # 4. FUNCTIONS LOGIC
 # ==========================================
 
+class SSOSessionExpiredError(Exception):
+    pass
+
+
+def is_driver_alive(driver):
+    if driver is None:
+        return False
+    try:
+        _ = driver.current_url
+        return True
+    except Exception:
+        return False
+
+
+def close_portal_session():
+    driver = st.session_state.get("live_driver")
+    if driver is not None:
+        try:
+            driver.quit()
+        except Exception:
+            pass
+    st.session_state.live_driver = None
+    st.session_state.sso_logged_in = False
+    st.session_state.waiting_for_captcha = False
+    st.session_state.captcha_img_bytes = None
+
+
 def init_browser_and_get_captcha():
+    # Close any previous lingering browser before opening a fresh one
+    close_portal_session()
+
     options = Options()
     options.add_argument('--headless')
     options.add_argument('--disable-gpu')
@@ -474,88 +510,136 @@ def init_browser_and_get_captcha():
     options.add_argument('--disable-dev-shm-usage')
     options.add_argument('--window-size=1920,1080')
     options.add_argument('user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36')
-    
+
     options.binary_location = "/usr/bin/chromium"
     service = Service("/usr/bin/chromedriver")
-    
+
     driver = webdriver.Chrome(service=service, options=options)
-    
+
     try:
         driver.get("https://sso.iu.edu.sa")
-        time.sleep(2) 
-        
+        time.sleep(2)
+
         try:
             uni_login_btn = driver.find_element(By.XPATH, "//*[contains(text(), 'الجامعي') or contains(text(), 'Employee')]")
             if uni_login_btn.is_displayed():
                 driver.execute_script("arguments[0].click();", uni_login_btn)
                 time.sleep(1)
-        except:
-            pass 
+        except Exception:
+            pass
 
         try:
             captcha_img_element = driver.find_element(By.XPATH, "//img[contains(translate(@src, 'CAPTCHA', 'captcha'), 'captcha')]")
-        except:
+        except Exception:
             captcha_img_element = driver.find_element(By.XPATH, "(//form//img)[last()]")
-            
+
         img_bytes = captcha_img_element.screenshot_as_png
-        
+
         st.session_state.live_driver = driver
         st.session_state.captcha_img_bytes = img_bytes
         st.session_state.waiting_for_captcha = True
-        
+
     except Exception as e:
         driver.quit()
         raise Exception(f"Failed to initialize login page. {str(e)}")
 
-def submit_captcha_and_scrape(username, password, captcha_val):
+
+def login_sso_with_captcha(username, password, captcha_val):
     driver = st.session_state.live_driver
+    if not is_driver_alive(driver):
+        close_portal_session()
+        raise Exception("Browser session expired before login. Please click Login again.")
+
     try:
         text_inputs = WebDriverWait(driver, 10).until(
             EC.presence_of_all_elements_located((By.XPATH, "//input[@type='text' and not(@type='hidden')]"))
         )
         user_field = text_inputs[0]
-        captcha_input = text_inputs[-1] 
+        captcha_input = text_inputs[-1]
         pass_field = driver.find_element(By.XPATH, "//input[@type='password']")
-        
+
         user_field.clear()
         user_field.send_keys(username)
         pass_field.clear()
         pass_field.send_keys(password)
         captcha_input.clear()
         captcha_input.send_keys(captcha_val)
-        
-        time.sleep(0.5) 
+
+        time.sleep(0.5)
         captcha_input.send_keys(Keys.RETURN)
-        
+
         try:
             WebDriverWait(driver, 15).until(EC.url_contains("Dashboard"))
-        except:
+        except Exception:
             driver.save_screenshot("error_screenshot.png")
             raise Exception("Login rejected! Please check your Student ID, Password, or CAPTCHA.")
-            
+
+        # Keep browser alive on sso.iu.edu.sa for fast 1-click re-syncs
+        st.session_state.portal_user = username
+        st.session_state.sso_logged_in = True
+        st.session_state.waiting_for_captcha = False
+        st.session_state.captcha_img_bytes = None
+
+    except Exception:
+        close_portal_session()
+        raise
+
+
+def scrape_eregister_from_active_sso(username):
+    driver = st.session_state.live_driver
+    if not is_driver_alive(driver):
+        close_portal_session()
+        raise SSOSessionExpiredError("Browser session closed. Please login again.")
+
+    try:
         ksa_time = datetime.utcnow() + timedelta(hours=3)
         time_str = ksa_time.strftime("%d/%m/%Y at %I:%M %p")
-            
+
+        # Jump from parked sso.iu.edu.sa straight into eRegister (auto-auth via SSO cookie)
         driver.get("https://cas.iu.edu.sa/cas/eregister")
-        
-        WebDriverWait(driver, 35).until(
-            EC.url_contains("homeIndex.faces")
-        )
-        
-        electronic_reg_menu = WebDriverWait(driver, 25).until(
+
+        def _eregister_or_login_loaded(drv):
+            url = drv.current_url.lower()
+            if "homeindex.faces" in url:
+                return "eregister"
+            if "sso.iu.edu.sa" in url and "dashboard" not in url:
+                if (
+                    drv.find_elements(By.XPATH, "//input[@type='password']")
+                    or drv.find_elements(By.XPATH, "//*[contains(text(), 'الجامعي') or contains(text(), 'Employee')]")
+                ):
+                    return "login_required"
+            return False
+
+        landing_state = WebDriverWait(driver, 35).until(_eregister_or_login_loaded)
+        if landing_state == "login_required":
+            close_portal_session()
+            raise SSOSessionExpiredError("SSO session expired. Please login again.")
+
+        # 1. Scrape Enrolled Courses
+        electronic_reg_menu = WebDriverWait(driver, 20).until(
             EC.presence_of_element_located((By.XPATH, "//a[contains(., 'التسجيل الإلكتروني') or contains(., 'Electronic')]"))
         )
         driver.execute_script("arguments[0].click();", electronic_reg_menu)
-        time.sleep(1.5) 
 
         enrolled_menu = WebDriverWait(driver, 10).until(
             EC.presence_of_element_located((By.XPATH, "//a[contains(., 'المقررات المسجلة')]"))
         )
         driver.execute_script("arguments[0].click();", enrolled_menu)
-        time.sleep(4) 
-        
+
+        # Wait briefly for enrolled rows (short fallback in case 0 courses are enrolled)
+        try:
+            WebDriverWait(driver, 4).until(
+                lambda d: any(
+                    len(tr.find_elements(By.XPATH, "./td")) >= 4
+                    for tr in d.find_elements(By.CSS_SELECTOR, "tr.ROW1, tr.ROW2")
+                )
+            )
+            time.sleep(0.4)
+        except Exception:
+            time.sleep(1.0)
+
         soup_enrolled = BeautifulSoup(driver.page_source, "html.parser")
-        
+
         enrolled_tbody = None
         for tbody in reversed(soup_enrolled.find_all("tbody")):
             if tbody.find(id=lambda x: x and "dataTblMessages" in x):
@@ -569,7 +653,7 @@ def submit_captcha_and_scrape(username, password, captcha_val):
             ):
                 enrolled_tbody = tbody
                 break
-                
+
         enrolled_ids = []
         if enrolled_tbody:
             for tr in enrolled_tbody.find_all("tr", class_=lambda c: c in ["ROW1", "ROW2"], recursive=False):
@@ -578,21 +662,30 @@ def submit_captcha_and_scrape(username, password, captcha_val):
                     shuba = cols[3].text.strip()
                     if shuba.isdigit():
                         enrolled_ids.append(shuba)
-                        
+
         enrolled_str = ", ".join(enrolled_ids)
         raw_enrolled_html = f"<!-- SYNC_TIME: {time_str} -->\n" + str(enrolled_tbody) if enrolled_tbody else f"<!-- SYNC_TIME: {time_str} -->\n<tbody></tbody>"
 
-        electronic_reg_menu = driver.find_element(By.XPATH, "//a[contains(., 'التسجيل الإلكتروني') or contains(., 'Electronic')]")
+        # 2. Scrape Offered Courses (Course Plan)
+        electronic_reg_menu = WebDriverWait(driver, 15).until(
+            EC.presence_of_element_located((By.XPATH, "//a[contains(., 'التسجيل الإلكتروني') or contains(., 'Electronic')]"))
+        )
         driver.execute_script("arguments[0].click();", electronic_reg_menu)
-        time.sleep(1.5)
 
-        course_plan_menu = WebDriverWait(driver, 25).until(
+        course_plan_menu = WebDriverWait(driver, 20).until(
             EC.presence_of_element_located((By.XPATH, "//a[contains(., 'المقررات المطروحة وفق الخطة') or contains(., 'Course')]"))
         )
         driver.execute_script("arguments[0].click();", course_plan_menu)
-        
-        time.sleep(5)
-        
+
+        # Wait directly for the course table's :section inputs instead of a blind 5s sleep
+        try:
+            WebDriverWait(driver, 15).until(
+                EC.presence_of_element_located((By.CSS_SELECTOR, "input[id$=':section']"))
+            )
+            time.sleep(0.5)
+        except Exception:
+            time.sleep(2.5)
+
         soup = BeautifulSoup(driver.page_source, "html.parser")
 
         # Remove the motivational/alert messages table before searching
@@ -621,18 +714,22 @@ def submit_captcha_and_scrape(username, password, captcha_val):
                 if any(len(tr.find_all("td", recursive=False)) >= 7 for tr in direct_rows):
                     target_tbody = tbody
                     break
-                
+
         if target_tbody is None:
             driver.save_screenshot("error_screenshot.png")
             raise Exception("Could not find the main timetable <tbody>.")
-            
+
         final_html = f"<!-- SYNC_TIME: {time_str} -->\n<!-- STUDENT_ID: {username} -->\n" + str(target_tbody)
         return final_html, raw_enrolled_html, enrolled_str
-        
+
     finally:
-        driver.quit()
-        st.session_state.live_driver = None
-        st.session_state.waiting_for_captcha = False
+        # Park Chromium back on sso.iu.edu.sa so it stays logged in and ready for the next 1-click sync
+        if st.session_state.get("sso_logged_in") and is_driver_alive(st.session_state.get("live_driver")):
+            try:
+                st.session_state.live_driver.get("https://sso.iu.edu.sa")
+            except Exception:
+                pass
+
 
 def parse_html_to_dataframe(html_content):
     soup = BeautifulSoup(html_content, "html.parser")
@@ -718,6 +815,7 @@ def parse_html_to_dataframe(html_content):
 
     return pd.DataFrame(extracted_rows)
 
+
 def push_to_github(repo, file_path, content, commit_message):
     try:
         contents = repo.get_contents(file_path)
@@ -725,6 +823,36 @@ def push_to_github(repo, file_path, content, commit_message):
     except Exception:
         repo.create_file(file_path, commit_message, content)
 
+
+def save_and_push_scraped_data(raw_live_html, raw_enrolled_html, auto_enrolled, student_id):
+    # Guard: prevent overwriting data.html if no valid courses were scraped
+    if parse_html_to_dataframe(raw_live_html).empty:
+        raise Exception("Scraped table had no valid courses. Existing data.html was not overwritten.")
+
+    st.session_state.live_html_data = raw_live_html
+    st.session_state.auto_enrolled = auto_enrolled
+
+    with open("data.html", "w", encoding="utf-8") as f:
+        f.write(raw_live_html)
+
+    enrolled_to_save = f"<!-- STUDENT_ID: {student_id} -->\n{raw_enrolled_html}"
+    with open("enrolled.html", "w", encoding="utf-8") as f:
+        f.write(enrolled_to_save)
+
+    if "GITHUB_TOKEN" in st.secrets and "GITHUB_REPO" in st.secrets:
+        try:
+            g = Github(st.secrets["GITHUB_TOKEN"])
+            repo = g.get_repo(st.secrets["GITHUB_REPO"])
+            push_to_github(repo, "data.html", raw_live_html, "Bot synced timetable <tbody>")
+            push_to_github(repo, "enrolled.html", enrolled_to_save, "Bot synced enrolled classes <tbody>")
+            st.session_state.sync_notice = ("success", "✅ Synced and pushed to GitHub!")
+        except Exception as github_e:
+            st.session_state.sync_notice = ("warning", f"Saved locally, but GitHub push failed: {github_e}")
+    else:
+        st.session_state.sync_notice = ("success", "✅ Saved locally (GitHub secrets not configured).")
+
+    if os.path.exists("error_screenshot.png"):
+        os.remove("error_screenshot.png")
 
 # ==========================================
 # 5. SIDEBAR - FETCH PORTAL DATA (CONTAINER)
