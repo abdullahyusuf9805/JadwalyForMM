@@ -886,12 +886,12 @@ with st.sidebar.container(border=True):
     if st.session_state.sso_logged_in:
         st.markdown(
             f"<p style='color: #75d466; font-size: 13px; padding-bottom: 14px;'>"
-            f"🟢 SSO Connected ({st.session_state.portal_user}) — Ready for 1-click sync"
+            f" "
             f"</p>",
             unsafe_allow_html=True,
         )
 
-        if st.button("⚡ Sync Now (1-Click)", type="primary", use_container_width=True):
+        if st.button("Sync Now Without Login", type="primary", use_container_width=True):
             with st.spinner("Quick syncing from eRegister..."):
                 try:
                     raw_live_html, raw_enrolled_html, auto_enrolled = scrape_eregister_from_active_sso(
@@ -910,7 +910,7 @@ with st.sidebar.container(border=True):
                 except Exception as e:
                     st.error(f"Quick sync failed: {e}")
 
-        if st.button("Logout / Close Browser", use_container_width=True):
+        if st.button("Close Browser", use_container_width=True):
             close_portal_session()
             st.rerun()
 
