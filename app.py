@@ -892,7 +892,7 @@ with st.sidebar.container(border=True):
         )
 
         if st.button("Sync Now Without Login", type="primary", use_container_width=True):
-            with st.spinner("Quick syncing from eRegister..."):
+            with st.spinner("Syncing Now"):
                 try:
                     raw_live_html, raw_enrolled_html, auto_enrolled = scrape_eregister_from_active_sso(
                         st.session_state.portal_user
