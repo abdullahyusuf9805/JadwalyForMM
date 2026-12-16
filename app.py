@@ -1639,25 +1639,37 @@ with st.sidebar.expander("⚙️ Filter By teachers", expanded=st.session_state[
                     t for t in st.session_state[req_key] if t in remaining_t
                 ]
             required_t = st.multiselect(
-                "Require Teacher", options=remaining_t, key=req_key
+                "Require Teachers (1st, 2nd, 3rd...)",
+                options=remaining_t,
+                key=req_key,
             )
+
+            if len(required_t) > 1:
+                rank_html = " &nbsp;←&nbsp; ".join(
+                    f"<span style='color:#75d466; font-weight:bold;'>#{i}</span> {t}"
+                    for i, t in enumerate(required_t, start=1)
+                )
+                st.markdown(
+                    f"<div dir='rtl' style='font-size: 12px; color: #cccccc; text-align: right; padding-top: 2px; padding-bottom: 14px;'>{rank_html}</div>",
+                    unsafe_allow_html=True,
+                )
 
             subject_rules[subj] = {"ban": banned_t, "require": required_t}
 
-# Process the rules correctly
+# Apply bans strictly; keep all required teachers in the pool so #2/#3 work as alternates in the solver
 for subj, rules in subject_rules.items():
     if rules["ban"]:
         valid_blocks_df = valid_blocks_df[
             ~(
                 (valid_blocks_df["CODE"].astype(str) == subj)
-                & (valid_blocks_df["TEACHER"].isin(rules["ban"]))
+                & (valid_blocks_df["TEACHER"].astype(str).isin(rules["ban"]))
             )
         ]
     if rules["require"]:
         valid_blocks_df = valid_blocks_df[
             ~(
                 (valid_blocks_df["CODE"].astype(str) == subj)
-                & (~valid_blocks_df["TEACHER"].isin(rules["require"]))
+                & (~valid_blocks_df["TEACHER"].astype(str).isin(rules["require"]))
             )
         ]
 
@@ -1759,6 +1771,7 @@ def save_filters_persistently(subjects_list):
 
     _schedule_github_filter_push(json_str)
 
+
 save_filters_persistently(all_subjects)
 
 # ==========================================
@@ -1842,18 +1855,24 @@ with st.sidebar.expander("📋 Copy Teachers List", expanded=False):
 # 12. DATA GROUPING & SOLVER
 # ==========================================
 sections_by_subject = {}
-# Use an ordered collection to preserve the exact appearance order from raw_df
+# Preserve the exact appearance order from raw_df
 for code, group in valid_blocks_df.groupby("CODE", sort=False):
-    sections_by_subject[str(code)] = []
+    code_str = str(code)
+    req_order = subject_rules.get(code_str, {}).get("require", [])
+    rank_map = {t: i for i, t in enumerate(req_order)}
+
+    subj_sections = []
     for sec_id, sec_group in group.groupby("ID", sort=False):
         blocks = [
             {"day": r["day"], "start_time": r["start_time"]}
             for _, r in sec_group.iterrows()
         ]
         matching_row = raw_df[raw_df["ID"] == sec_id].iloc[0]
+        teacher_name = str(matching_row["TEACHER"])
+        teacher_rank = rank_map.get(teacher_name, 0) if req_order else 0
 
-        sections_by_subject[str(code)].append({
-            "code": str(code),
+        subj_sections.append({
+            "code": code_str,
             "name": matching_row["NAME"],
             "id": sec_id,
             "hall": matching_row["HALL"],
@@ -1861,7 +1880,14 @@ for code, group in valid_blocks_df.groupby("CODE", sort=False):
             "teacher": matching_row["TEACHER"],
             "status": matching_row.get("STATUS", "N/A"),
             "blocks": blocks,
+            "teacher_rank": teacher_rank,
         })
+
+    # Order sections within each subject by priority (0 = #1, 1 = #2, 2 = #3...)
+    if req_order:
+        subj_sections.sort(key=lambda s: s["teacher_rank"])
+
+    sections_by_subject[code_str] = subj_sections
 
 target_subjects = list(sections_by_subject.keys())
 total_required_subjects = len(all_subjects)
@@ -1870,33 +1896,71 @@ if len(target_subjects) < total_required_subjects:
     st.error("No Valid Schedule Found.")
     st.stop()
 
+
 @st.cache_data
 def generate_schedules(subjects_dict, targets):
-    valid_schedules = []
+    original_order = {code: idx for idx, code in enumerate(targets)}
 
-    def backtrack(idx, current_schedule, occupied_slots):
-        if len(valid_schedules) >= 100:
-            return
-        if idx == len(targets):
-            valid_schedules.append(list(current_schedule))
-            return
-        for section in subjects_dict[targets[idx]]:
-            overlap = False
-            for b in section["blocks"]:
-                if (b["day"], b["start_time"]) in occupied_slots:
-                    overlap = True
+    # Solve subjects with ranked alternates and fewer options first for faster pruning
+    solver_targets = sorted(
+        targets,
+        key=lambda c: (
+            0 if len({s.get("teacher_rank", 0) for s in subjects_dict[c]}) > 1 else 1,
+            len(subjects_dict[c]),
+        ),
+    )
+
+    min_ranks = [min(s.get("teacher_rank", 0) for s in subjects_dict[c]) for c in solver_targets]
+    max_ranks = [max(s.get("teacher_rank", 0) for s in subjects_dict[c]) for c in solver_targets]
+
+    # Minimum achievable rank sum from index i onward (used to prune impossible branches)
+    min_suffix = [0] * (len(solver_targets) + 1)
+    for i in range(len(solver_targets) - 1, -1, -1):
+        min_suffix[i] = min_suffix[i + 1] + min_ranks[i]
+
+    min_budget = min_suffix[0]
+    max_budget = sum(max_ranks)
+
+    # Strict fallback: try best possible teacher rank tier first; only relax if 0 schedules exist
+    for budget in range(min_budget, max_budget + 1):
+        valid_schedules = []
+
+        def backtrack(idx, current_schedule, occupied_slots, current_rank_sum):
+            if len(valid_schedules) >= 100:
+                return
+            if idx == len(solver_targets):
+                ordered_sched = sorted(
+                    current_schedule, key=lambda s: original_order[s["code"]]
+                )
+                valid_schedules.append(ordered_sched)
+                return
+
+            remaining_min = min_suffix[idx + 1]
+            for section in subjects_dict[solver_targets[idx]]:
+                new_rank_sum = current_rank_sum + section.get("teacher_rank", 0)
+                if new_rank_sum + remaining_min > budget:
+                    # Sections are sorted ascending by teacher_rank, so later ones also exceed budget
                     break
-            if not overlap:
-                current_schedule.append(section)
-                for b in section["blocks"]:
-                    occupied_slots.add((b["day"], b["start_time"]))
-                backtrack(idx + 1, current_schedule, occupied_slots)
-                current_schedule.pop()
-                for b in section["blocks"]:
-                    occupied_slots.remove((b["day"], b["start_time"]))
 
-    backtrack(0, [], set())
-    return valid_schedules
+                overlap = False
+                for b in section["blocks"]:
+                    if (b["day"], b["start_time"]) in occupied_slots:
+                        overlap = True
+                        break
+                if not overlap:
+                    current_schedule.append(section)
+                    for b in section["blocks"]:
+                        occupied_slots.add((b["day"], b["start_time"]))
+                    backtrack(idx + 1, current_schedule, occupied_slots, new_rank_sum)
+                    current_schedule.pop()
+                    for b in section["blocks"]:
+                        occupied_slots.remove((b["day"], b["start_time"]))
+
+        backtrack(0, [], set(), 0)
+        if valid_schedules:
+            return valid_schedules
+
+    return []
 
 
 schedules = (
@@ -1904,6 +1968,7 @@ schedules = (
     if target_subjects
     else []
 )
+
 
 def calculate_schedule_score(schedule):
     day_slots = {}
@@ -1921,7 +1986,11 @@ def calculate_schedule_score(schedule):
             span = (max(times) + 1) - min(times)
             gaps = span - len(times)
             total_gaps += gaps
-    return total_gaps
+
+    total_rank_penalty = sum(sec.get("teacher_rank", 0) for sec in schedule)
+    max_rank_penalty = max((sec.get("teacher_rank", 0) for sec in schedule), default=0)
+    return (total_rank_penalty, max_rank_penalty, total_gaps)
+
 
 schedules = sorted(schedules, key=calculate_schedule_score)
 
