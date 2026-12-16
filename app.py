@@ -891,7 +891,7 @@ with st.sidebar.container(border=True):
             unsafe_allow_html=True,
         )
 
-        if st.button("Sync Now Without Login", type="primary", use_container_width=True):
+        if st.button("Sync Now", type="primary", use_container_width=True):
             with st.spinner("Syncing Now"):
                 try:
                     raw_live_html, raw_enrolled_html, auto_enrolled = scrape_eregister_from_active_sso(
