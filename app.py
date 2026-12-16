@@ -1109,13 +1109,57 @@ if parsed_df.empty:
 # =========================================================================================================================
 # =========================================================================================================================
 # ==========================================
-# 9. PURE NATIVE STREAMLIT FILTERS (Checkboxes + Global Included/Excepted Hours)
+# 9. PURE NATIVE STREAMLIT FILTERS (Checkboxes + Global Included/Excepted Hours + URL Persistence)
 # ==========================================
+import json
+import zlib
+
 for exp_key in ["exp_day", "exp_avail", "exp_halls", "exp_teachers"]:
     if exp_key not in st.session_state:
         st.session_state[exp_key] = False
 
-# Initialize preset checkboxes, global slot overrides, and per-day filter states once
+
+def _encode_filters(data):
+    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return base64.urlsafe_b64encode(zlib.compress(raw, level=9)).decode("ascii").rstrip("=")
+
+
+def _decode_filters(token):
+    try:
+        pad = "=" * (-len(token) % 4)
+        raw = zlib.decompress(base64.urlsafe_b64decode(token + pad))
+        data = json.loads(raw.decode("utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+# Restore saved filters from the URL once whenever a new session/reconnect starts
+if not st.session_state.get("_filters_restored"):
+    st.session_state["_filters_restored"] = True
+    url_token = st.query_params.get("f", "")
+    if isinstance(url_token, list):
+        url_token = url_token[0] if url_token else ""
+    saved_filters = _decode_filters(url_token) if url_token else {}
+
+    for k, val in saved_filters.items():
+        if k.startswith("slide_") or k == "prev_slide_2":
+            if isinstance(val, (list, tuple)) and len(val) == 2:
+                lo = max(8, min(17, int(val[0])))
+                hi = max(lo, min(17, int(val[1])))
+                st.session_state[k] = (lo, hi)
+        elif k.startswith(("preset_", "chk_", "avail_")):
+            st.session_state[k] = bool(val)
+        elif k in ("global_included", "global_exceptions"):
+            st.session_state[k] = str(val)
+        elif (
+            k in ("global_ban_halls", "global_req_halls", "global_ban_shubas", "global_req_shubas")
+            or k.startswith(("ban_", "req_"))
+        ):
+            if isinstance(val, list):
+                st.session_state[k] = [str(x) for x in val]
+
+# Initialize remaining default filter states (only if not already restored)
 for preset_key in [
     "preset_all",
     "preset_morning",
@@ -1140,6 +1184,13 @@ for d_init in range(1, 6):
 if "prev_slide_2" not in st.session_state:
     st.session_state["prev_slide_2"] = (8, 12)
 
+if "avail_opened" not in st.session_state:
+    st.session_state["avail_opened"] = True
+if "avail_enrolled" not in st.session_state:
+    st.session_state["avail_enrolled"] = True
+if "avail_closed" not in st.session_state:
+    st.session_state["avail_closed"] = False
+
 
 def parse_day_hour_slots(slot_str):
     """
@@ -1152,7 +1203,6 @@ def parse_day_hour_slots(slot_str):
     arabic_to_western = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
     cleaned = str(slot_str).translate(arabic_to_western)
     cleaned = cleaned.replace("–", "-").replace("—", "-")
-    # Strip minute parts (e.g., 2-10:00 -> 2-10)
     cleaned = re.sub(r":\d+", "", cleaned)
 
     slots = set()
@@ -1412,10 +1462,10 @@ with st.sidebar.expander("⚙️ Filter By Availability", expanded=st.session_st
                         enrolled_ids.append(sh)
 
     if "STATUS" in raw_df.columns:
-        show_opened = st.checkbox("Opened", value=True)
-        show_enrolled = st.checkbox("Enrolled", value=True)
-        show_closed = st.checkbox("Closed", value=False)
-        
+        show_opened = st.checkbox("Opened", key="avail_opened")
+        show_enrolled = st.checkbox("Enrolled", key="avail_enrolled")
+        show_closed = st.checkbox("Closed", key="avail_closed")
+
         closed_mask = valid_blocks_df["STATUS"].astype(str).str.contains("مغلقة", na=False)
         is_enrolled_mask = valid_blocks_df["ID"].astype(str).isin(enrolled_ids) if enrolled_ids else pd.Series(False, index=valid_blocks_df.index)
 
@@ -1447,18 +1497,34 @@ with st.sidebar.expander("⚙️ Filter By Hall & IDs", expanded=st.session_stat
         [str(s) for s in raw_df["ID"].dropna().astype(str).unique() if s.strip()]
     )
 
+    if "global_ban_halls" in st.session_state:
+        st.session_state["global_ban_halls"] = [
+            h for h in st.session_state["global_ban_halls"] if h in all_halls
+        ]
     banned_halls = st.multiselect(
         "Ban Halls", options=all_halls, key="global_ban_halls"
     )
     remaining_halls = [h for h in all_halls if h not in banned_halls]
+    if "global_req_halls" in st.session_state:
+        st.session_state["global_req_halls"] = [
+            h for h in st.session_state["global_req_halls"] if h in remaining_halls
+        ]
     required_halls = st.multiselect(
         "Require Halls", options=remaining_halls, key="global_req_halls"
     )
 
+    if "global_ban_shubas" in st.session_state:
+        st.session_state["global_ban_shubas"] = [
+            s for s in st.session_state["global_ban_shubas"] if s in all_shubas
+        ]
     banned_shubas = st.multiselect(
         "Ban Shubas (IDs)", options=all_shubas, key="global_ban_shubas"
     )
     remaining_shubas = [s for s in all_shubas if s not in banned_shubas]
+    if "global_req_shubas" in st.session_state:
+        st.session_state["global_req_shubas"] = [
+            s for s in st.session_state["global_req_shubas"] if s in remaining_shubas
+        ]
     required_shubas = st.multiselect(
         "Require Shubas (IDs)", options=remaining_shubas, key="global_req_shubas"
     )
@@ -1481,13 +1547,14 @@ if required_shubas:
         valid_blocks_df["ID"].astype(str).isin(required_shubas)
     ]
 
+
 # ==========================================
 # 11. SUBJECT-SPECIFIC TEACHER RULES
 # ==========================================
 with st.sidebar.expander("⚙️ Filter By teachers", expanded=st.session_state["exp_teachers"]):
     all_subjects = [str(c) for c in raw_df["CODE"].dropna().drop_duplicates().astype(str)]
     subject_rules = {}
-    
+
     if not all_subjects:
         st.markdown("<p style='color: #888888; font-size: 14px;'>No subjects available to filter.</p>", unsafe_allow_html=True)
 
@@ -1497,17 +1564,27 @@ with st.sidebar.expander("⚙️ Filter By teachers", expanded=st.session_state[
 
         with st.container(border=True):
             st.markdown(f"<div dir='rtl' style='font-size: 14px; font-weight: bold; margin-bottom: 4px; color: #ffffff; text-align: right;'>📚 {subj_name}</div>", unsafe_allow_html=True)
-            
+
             teachers_for_subj = sorted(
                 raw_df[raw_df["CODE"].astype(str) == subj]["TEACHER"].astype(str).unique()
             )
 
+            ban_key = f"ban_{subj}"
+            req_key = f"req_{subj}"
+            if ban_key in st.session_state:
+                st.session_state[ban_key] = [
+                    t for t in st.session_state[ban_key] if t in teachers_for_subj
+                ]
             banned_t = st.multiselect(
-                "Ban Teachers", options=teachers_for_subj, key=f"ban_{subj}"
+                "Ban Teachers", options=teachers_for_subj, key=ban_key
             )
             remaining_t = [t for t in teachers_for_subj if t not in banned_t]
+            if req_key in st.session_state:
+                st.session_state[req_key] = [
+                    t for t in st.session_state[req_key] if t in remaining_t
+                ]
             required_t = st.multiselect(
-                "Require Teacher", options=remaining_t, key=f"req_{subj}"
+                "Require Teacher", options=remaining_t, key=req_key
             )
 
             subject_rules[subj] = {"ban": banned_t, "require": required_t}
@@ -1529,81 +1606,54 @@ for subj, rules in subject_rules.items():
             )
         ]
 
-# ==========================================
-# 11B. SIDEBAR - COPY TEACHERS LIST
-# ==========================================
-with st.sidebar.expander("📋 Copy Teachers List", expanded=False):
-    st.markdown(
-        """
-        <style>
-            [data-testid="stSidebar"] [data-testid="stCode"] pre,
-            [data-testid="stSidebar"] [data-testid="stCode"] code {
-                direction: rtl !important;
-                text-align: right !important;
-                font-family: 'Tajawal', sans-serif !important;
-                white-space: pre-wrap !important;
-                font-size: 13px !important;
-                line-height: 1.7 !important;
-            }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
 
-    use_filtered_teachers = st.checkbox(
-        "Apply current filters", value=False, key="copy_teachers_filtered"
-    )
-    source_df = valid_blocks_df if use_filtered_teachers else raw_df
+# Persist all non-default filters into the URL query string (?f=...)
+def save_filters_to_url(subjects_list):
+    defaults = {
+        "preset_all": False,
+        "preset_morning": False,
+        "preset_evening": False,
+        "preset_except_mon": False,
+        "preset_only_mon": False,
+        "global_included": "",
+        "global_exceptions": "",
+        "prev_slide_2": [8, 12],
+        "avail_opened": True,
+        "avail_enrolled": True,
+        "avail_closed": False,
+        "global_ban_halls": [],
+        "global_req_halls": [],
+        "global_ban_shubas": [],
+        "global_req_shubas": [],
+    }
+    for d in range(1, 6):
+        defaults[f"chk_{d}"] = True
+        defaults[f"slide_{d}"] = [8, 12]
 
-    subject_name_map = {}
-    for subj in all_subjects:
-        row_match = raw_df[raw_df["CODE"].astype(str) == subj]
-        subject_name_map[subj] = (
-            row_match["NAME"].iloc[0] if not row_match.empty else subj
-        )
+    payload = {}
+    for k, default_val in defaults.items():
+        cur = st.session_state.get(k, default_val)
+        if isinstance(cur, tuple):
+            cur = list(cur)
+        if cur != default_val:
+            payload[k] = cur
 
-    copy_scope = st.selectbox(
-        "Subject",
-        options=["All Subjects"] + all_subjects,
-        format_func=lambda x: "All Subjects" if x == "All Subjects" else subject_name_map.get(x, x),
-        key="copy_teachers_scope",
-        label_visibility="collapsed",
-    )
+    for subj in subjects_list:
+        for prefix in ("ban_", "req_"):
+            k = f"{prefix}{subj}"
+            cur = st.session_state.get(k, [])
+            if cur:
+                payload[k] = list(cur)
 
-    selected_subjects = all_subjects if copy_scope == "All Subjects" else [copy_scope]
-    blocks_text = []
+    if payload:
+        token = _encode_filters(payload)
+        if st.query_params.get("f") != token:
+            st.query_params["f"] = token
+    elif "f" in st.query_params:
+        del st.query_params["f"]
+        
+save_filters_to_url(all_subjects)
 
-    for subj in selected_subjects:
-        subj_name = subject_name_map.get(subj, subj)
-        subj_rows = source_df[source_df["CODE"].astype(str) == subj]
-
-        teachers_set = set()
-        has_tbd = False
-
-        for raw_t in subj_rows["TEACHER"].fillna("").astype(str):
-            t = raw_t.strip()
-            if not t or t.upper() == "TBD" or "لم يحدد" in t:
-                has_tbd = True
-            else:
-                teachers_set.add(t)
-
-        teachers = sorted(teachers_set)
-        lines = [f"الأساتذة المحددون لمادة {subj_name}:"]
-
-        if teachers:
-            for idx, teacher_name in enumerate(teachers, start=1):
-                lines.append(f"{idx}- {teacher_name}")
-            if has_tbd:
-                lines.append("ودكاترة لم يتم تحديدهم من قبل الكلية")
-        elif has_tbd:
-            lines.append("لم يتم تحديد الأساتذة من قبل الكلية بعد")
-        else:
-            lines.append("لا توجد شعب مطابقة للفلاتر الحالية")
-
-        blocks_text.append("\n".join(lines))
-
-    final_teachers_text = "\n\n".join(blocks_text)
-    st.code(final_teachers_text, language=None)
 
 
 # ==========================================
