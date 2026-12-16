@@ -980,7 +980,7 @@ with st.sidebar.container(border=True):
             elif not user_captcha or len(user_captcha) != 5:
                 st.error("Please enter exactly 5 digits for the CAPTCHA.")
             else:
-                with st.spinner("Logging into SSO & Fetching Data..."):
+                with st.spinner("Fetching Data From Portal"):
                     try:
                         login_sso_with_captcha(portal_user, portal_pass, user_captcha)
                         raw_live_html, raw_enrolled_html, auto_enrolled = scrape_eregister_from_active_sso(portal_user)
