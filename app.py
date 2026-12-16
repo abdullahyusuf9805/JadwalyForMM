@@ -1,1830 +1,3371 @@
-import io
-import os
-import zipfile
-import re
-import base64
-from datetime import datetime, timedelta
-
-import arabic_reshaper
-from bidi.algorithm import get_display
-import matplotlib.pyplot as plt
-import pandas as pd
-from bs4 import BeautifulSoup
-import streamlit as st
-import streamlit.components.v1 as components
-import time
-from PIL import Image, ImageOps
-
-# --- GitHub Integration ---
-from github import Github
-
-# --- Selenium Imports for University Portal ---
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.chrome.service import Service
-
-# ==========================================
-# 1. STREAMLIT CONFIGURATION & THEME STYLING
-# ==========================================
-st.set_page_config(page_title="Dynamic Timetable Solver", layout="wide")
-
-st.markdown("""
-    <style>
-        /* Import Tajawal from Google Fonts */
-        @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap');
-
-        /* Apply Tajawal globally to standard text elements and tables */
-        h1, h2, h3, h4, h5, h6, p, label, table, th, td {
-            font-family: 'Tajawal', sans-serif !important;
+<!-- SYNC_TIME: 16/12/2026 at 10:49 AM -->
+<!-- STUDENT_ID: 461024163 -->
+<tbody><tr>
+<td>
+<table align="center" border="0" cellpadding="0" cellspacing="0" width="95%">
+<tbody><tr>
+<td valign="top"><!-- service BODY CELL -->
+<table align="center" cellpadding="0" cellspacing="0" width="70%">
+<tbody><tr>
+<td>
+<style type="">
+    .COL_REGULAR {
+        max-width: 300px;
+        padding-bottom: 20px;
+    }
+    
+    .COL_MEDIUM {
+        padding-bottom: 20px;
+    }
+    
+    /*fieldset {
+        border: 1px solid lightgrey;
+        background: #f9f9f9;
+    }*/
+    fieldset {
+        padding: 0.35em;
+    }
+    .my-overflow {
+        overflow-y: auto;
+        height: auto;
+        max-height: 200px;
+    }
+    
+    .HEADING, .ROW1, .ROW2 { 
+        text-align: center;
+    }
+</style>
+<input name="j_id_id261" type="hidden" value="true"/>
+<form action="/iu/ui/student/offeredCourses/index/offeredCoursesIndex.faces" enctype="application/x-www-form-urlencoded" id="j_id_id264" method="post" name="j_id_id264">
+<input name="j_id_id264" type="hidden" value="j_id_id264"/>
+<table border="0" cellpadding="0" cellspacing="0" width="100%">
+<tbody><tr><td height="10"></td></tr>
+<tr>
+<td>
+<fieldset>
+<div class="my-overflow">
+<table border="1" cellpadding="1" cellspacing="1" id="j_id_id264:dataTblMessages" width="100%">
+<thead>
+<tr>
+<th class="HEADING" scope="col">عنوان الرسالة</th>
+<th class="HEADING" scope="col">تفاصيل الرسالة</th>
+</tr>
+</thead>
+<tbody>
+<tr class="ROW1">
+<td class="COL_MEDIUM">
+<center>
+<span class="fontText">الرسالة التحفيزية والتنبيهية للطالب</span>
+</center>
+</td>
+<td class="COL_REGULAR"><a href="#" id="j_id_id264:dataTblMessages:0:messageDetails33" onclick="mojarra.jsfcljs(document.getElementById('j_id_id264'),{'j_id_id264:dataTblMessages:0:messageDetails33':'j_id_id264:dataTblMessages:0:messageDetails33','index':'0'},'');return false"><span class="fontTextSmall">عزيزي الطالب عبد العزيز منظور أحمد رقم 461024163 أنت في ( مسار التميز ) بحسب معدلك التراكمي ونهنئك على كونك في ركاب المتميزين ونتمنى لك المزيد من التوفيق والنجاح</span></a></td>
+</tr>
+</tbody>
+</table>
+</div>
+</fieldset>
+</td>
+</tr>
+<tr><td height="10"></td></tr>
+</tbody></table><br/>
+<input autocomplete="off" id="j_id_id0:javax.faces.ViewState:3" name="javax.faces.ViewState" type="hidden" value="-3943220741370930925:8710409946081140391"/>
+</form>
+</td>
+</tr>
+</tbody></table>
+<meta content="text/html; charset=utf-8" http-equiv="Content-Type"/>
+<title>plans</title>
+<style type="">
+        #divsData {
+            top: 0px !important;
         }
-
-        /* Target sidebar text containers and widgets explicitly so subject names use Tajawal */
-        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"], 
-        [data-testid="stSidebar"] label, 
-        [data-testid="stSidebar"] div[data-baseweb="select"] span {
-            font-family: 'Tajawal', sans-serif !important;
-        }
-    </style>
-""", unsafe_allow_html=True)
-
-st.markdown(
-"""
-<style>
-    /* Hide Streamlit elements */
-    .stCaption {display: none;}
-    [data-testid="stTickBar"], [data-testid="stTickBarMin"], [data-testid="stTickBarMax"], 
-    div[data-baseweb="tooltip"], div[role="tooltip"], div[data-testid="stThumbValue"] {
-        display: none !important; opacity: 0 !important; visibility: hidden !important;
-    }
-
-    /* Base theme */
-    .stApp { background-color: #000000; color: #ffffff; }
-    div.block-container { padding: 3.5rem 1.5rem 1.5rem 1.5rem !important; }
-    [data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"] { gap: 0.3rem !important; }
-
-    /* =========================================
-       1,000,000% EXACT HTML PAGINATOR
-       ========================================= */
-
-    #my-paginator { display: none !important; }
-
-    /* 1. Main Black Wrapper Container */
-    div.element-container:has(#my-paginator) + div.element-container > div[data-testid="stHorizontalBlock"] {
-        background-color: #000000 !important;
-        padding: 12px 16px !important;
-        border-top: 1px solid #1a1a1a !important;
-        border-bottom: 1px solid #1a1a1a !important;
-        align-items: center !important;
-    }
-
-    /* 2. Scrollable Row */
-    div.element-container:has(#my-paginator) + div.element-container > div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(2) > div > div[data-testid="stVerticalBlock"] {
-        display: flex !important;
-        flex-direction: row !important; 
-        overflow-x: auto !important;
-        scroll-behavior: smooth !important;
-        gap: 8px !important;
-        padding: 4px 0 !important;
-        flex-wrap: nowrap !important;
-        -ms-overflow-style: none !important;
-        scrollbar-width: none !important;
-    }
-    
-    div.element-container:has(#my-paginator) + div.element-container > div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(2) > div > div[data-testid="stVerticalBlock"]::-webkit-scrollbar {
-        display: none !important;
-    }
-
-    /* 3. ANTI-SQUISH: Lock each button's parent container to EXACTLY 44px */
-    div.element-container:has(#my-paginator) + div.element-container > div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(2) > div > div[data-testid="stVerticalBlock"] > div.element-container {
-        flex: 0 0 44px !important; 
-        width: 44px !important;
-        min-width: 44px !important;
-        max-width: 44px !important;
-        display: block !important;
-    }
-
-    /* 4. The Option Button Square (KILL STREAMLIT'S FLEXBOX) */
-    div.element-container:has(#my-paginator) + div.element-container > div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(2) button {
-        background-color: #1f1f1f !important;
-        border: 1px solid #333333 !important;
-        border-radius: 6px !important;
-        width: 44px !important;
-        height: 44px !important;
-        min-width: 44px !important;
-        max-width: 44px !important;
-        padding: 0 !important;
-        margin: 0 !important;
-        display: block !important; /* <--- REMOVES FLEXBOX SQUISH */
-        text-align: center !important;
-        box-shadow: none !important;
-        transition: all 0.2s ease !important;
-    }
-
-    div.element-container:has(#my-paginator) + div.element-container > div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(2) button:hover {
-        background-color: #2a2a2a !important;
-        border-color: #555555 !important;
-    }
-
-    /* 5. THE TEXT FIX: Old-School Block Centering */
-    div.element-container:has(#my-paginator) + div.element-container > div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(2) button > div,
-    div.element-container:has(#my-paginator) + div.element-container > div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(2) button p {
-        display: block !important;
-        width: 100% !important;
-        height: 100% !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        line-height: 42px !important; /* Centers text vertically exactly inside the 44px box */
-        color: #e0e0e0 !important;
-        font-size: 14px !important;
-        font-weight: 400 !important;
-        font-variant-numeric: tabular-nums !important;
-        white-space: nowrap !important; /* FORBIDS STACKING */
-        word-break: keep-all !important;
-        letter-spacing: 0px !important;
-    }
-
-    /* 6. Active State (Vibrant Green) */
-    div.element-container:has(#my-paginator) + div.element-container > div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(2) button[kind="primary"] {
-        border: 2px solid #75d466 !important;
-        background-color: #1a2218 !important;
-    }
-    
-    div.element-container:has(#my-paginator) + div.element-container > div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(2) button[kind="primary"] p {
-        color: #ffffff !important;
-        font-weight: 600 !important;
-    }
-
-    /* 7. Navigation Arrows */
-    div.element-container:has(#my-paginator) + div.element-container > div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(1) button,
-    div.element-container:has(#my-paginator) + div.element-container > div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(3) button {
-        background-color: transparent !important;
-        border: none !important;
-        color: #6b6b6b !important;
-        box-shadow: none !important;
-        padding: 0 !important;
-        display: block !important;
-        line-height: 42px !important; /* Perfectly align arrows with the text */
-        text-align: center !important;
-    }
-    
-    div.element-container:has(#my-paginator) + div.element-container > div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(1) button:hover,
-    div.element-container:has(#my-paginator) + div.element-container > div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(3) button:hover {
-        opacity: 0.7 !important;
-        background-color: transparent !important;
-    }
-</style>    
-""",
-    unsafe_allow_html=True,
-)
-
-st.title("DYNAMIC TIMETABLE GENERATOR")
-
-# ==========================================
-# 2. INITIALIZE SESSION STATES
-# ==========================================
-if "live_html_data" not in st.session_state:
-    st.session_state.live_html_data = None
-if "waiting_for_captcha" not in st.session_state:
-    st.session_state.waiting_for_captcha = False
-if "live_driver" not in st.session_state:
-    st.session_state.live_driver = None
-if "captcha_img_bytes" not in st.session_state:
-    st.session_state.captcha_img_bytes = None
-
-# ==========================================
-# 3. GET SYNC TIME FOR UI
-# ==========================================
-html_content = ""
-if st.session_state.get("live_html_data"):
-    html_content = st.session_state.live_html_data
-elif os.path.exists("data.html"):
-    with open("data.html", "r", encoding="utf-8") as f:
-        html_content = f.read()
-
-time_match = re.search(r"<!-- SYNC_TIME: (.*?) -->", html_content)
-updated_str = time_match.group(1) if time_match else "No data file found"
-
-# Display Last Update on the Main Page
-st.markdown(
-    f"<p style='color: #a0a0a0; font-size: 15px; margin-top: -5px; margin-bottom: 10px;'>"
-    f"<b>LAST UPDATE:</b> {updated_str}"
-    f"</p>",
-    unsafe_allow_html=True,
-)
-
-# CAPTCHA CSS INJECTION (Inverted & Background Removed)
-captcha_b64 = ""
-if st.session_state.get("captcha_img_bytes"):
-    try:
-        image_stream = io.BytesIO(st.session_state.captcha_img_bytes)
-        img = Image.open(image_stream).convert("RGB") 
-        # Invert colors (White background becomes black, dark text becomes bright)
-        inverted_img = ImageOps.invert(img)
-        rgba_img = inverted_img.convert("RGBA")
-        data = rgba_img.getdata()
-        
-        new_data = []
-        for item in data:
-            # Turn the new black background transparent
-            if item[0] < 60 and item[1] < 60 and item[2] < 60:
-                new_data.append((255, 255, 255, 0)) 
-            else:
-                new_data.append(item) 
-                
-        rgba_img.putdata(new_data)
-        buffered = io.BytesIO()
-        rgba_img.save(buffered, format="PNG") 
-        captcha_b64 = base64.b64encode(buffered.getvalue()).decode("utf-8")
-    except Exception:
-        captcha_b64 = base64.b64encode(st.session_state.captcha_img_bytes).decode("utf-8")
-
-
-st.markdown(
-    f"""
-    <style>
-        .stCaption {{display: none;}}
-        
-        /* 4-Color Theme: Black, Dark Gray, Light Gray, White */
-        .stApp {{
-            background-color: #000000;
-            color: #ffffff;
-        }}
-
-        h1 {{
-            font-size: clamp(1.2rem, 2.5vw, 2.2rem) !important;
-            white-space: nowrap !important;
-            color: #ffffff !important;
-        }}
-
-        .nav-row {{
-            display: flex;
-            flex-direction: row;
-            align-items: center;
-            width: 100%;
-            gap: 8px;
-            margin-bottom: 15px;
-        }}
-        .nav-row > div:nth-child(1),
-        .nav-row > div:nth-child(3) {{
-            flex: 0 0 50px !important;
-        }}
-        .nav-row > div:nth-child(2) {{
-            flex: 1 1 auto !important;
-        }}
-
-        .center-download {{
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            width: 100%;
-            margin-top: 20px;
-            text-align: center;
-        }}
-        
-        /* UI TIGHTENING CSS (Squish Elements in Card) */
-        [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] {{
-            padding: 0.2rem 0.8rem 0.2rem 0.8rem !important; 
-            background-color: #1a1a1a !important;
-            border-radius: 8px !important;
-            border: 1px solid #2a2a2a !important;
-            margin-bottom: 12px !important;
-        }}
-        
-        /* Pull the button closer to the header text */
-        [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] div[data-testid="stMarkdownContainer"] {{
-            margin-bottom: -10px !important;
-        }}
-
-        [data-testid="stSidebar"] div[data-testid="stTextInput"] {{
-            border: 1px solid #777777 !important; 
-            border-radius: 6px !important;
-            background-color: #1a1a1a !important;
-            overflow: hidden !important; 
-            margin-bottom: 0px !important; 
-        }}
-        
-        /* NUCLEAR CSS: DESTROY TOOLTIPS & TICK BARS */
-        [data-testid="stTickBar"], 
-        [data-testid="stTickBarMin"], 
-        [data-testid="stTickBarMax"] {{
-            display: none !important;
-            opacity: 0 !important;
-            visibility: hidden !important;
-        }}
-
-        div[data-baseweb="tooltip"], 
-        div[role="tooltip"],
-        div[data-testid="stThumbValue"] {{
-            display: none !important;
-            opacity: 0 !important;
-            visibility: hidden !important;
-        }}
-
-        div[data-baseweb="slider"] div[role="slider"] {{
-            background-color: #ff4d4d !important;
-            border: none !important;
-            box-shadow: none !important;
-            outline: none !important;
-        }}
-        
-        div[data-baseweb="slider"][aria-disabled="true"] div[role="slider"] {{
-            background-color: #555555 !important;
-        }}
-
-        [data-testid="stHorizontalBlock"] {{
-            align-items: center !important;
-        }}
-
-        /* CAPTCHA INJECTION & FORM STYLING */
-        [data-testid="stSidebar"] input[aria-label^="CAPTCHA"] {{
-            background-image: url("data:image/png;base64,{captcha_b64}") !important;
-            background-position: right 6px center !important;
-            background-size: 106px 34px !important;
-            background-repeat: no-repeat !important;
-            padding-right: 120px !important; 
-        }}
-        
-        [data-testid="stSidebar"] div[data-testid="stTextInput"]:focus-within {{
-            border: 1px solid #ff4b4b !important;
-            box-shadow: 0 0 0 1px #ff4b4b !important;
-        }}
-
-        [data-testid="stSidebar"] div[data-testid="stTextInput"] div[data-baseweb="input"],
-        [data-testid="stSidebar"] div[data-testid="stTextInput"] div[data-baseweb="base-input"],
-        [data-testid="stSidebar"] div[data-testid="stTextInput"] div[data-baseweb="input"]:focus-within,
-        [data-testid="stSidebar"] div[data-testid="stTextInput"] div[data-baseweb="base-input"]:focus-within,
-        [data-testid="stSidebar"] div[data-testid="stTextInput"] div[data-baseweb="input"]:focus,
-        [data-testid="stSidebar"] div[data-testid="stTextInput"] div[data-baseweb="base-input"]:focus {{
-            border: none !important;
-            background-color: transparent !important;
-            box-shadow: none !important;
-            outline: none !important;
-            border-radius: 0px !important; 
-        }}
-
-        [data-testid="stSidebar"] [data-testid="stTextInput"] input {{
-            color: #ffffff !important;
-            background-color: transparent !important; 
-            height: 44px !important; 
-            padding: 10px 12px !important;
-            font-size: 15px !important;
-            border: none !important; 
-            outline: none !important;
-            box-shadow: none !important;
-        }}
-
-        [data-testid="stSidebar"] [data-testid="stTextInput"] input::placeholder {{
-            color: #888888 !important; 
-        }}
-
-        [data-testid="stSidebar"] [data-testid="stTextInput"] div[role="button"] {{
-            background-color: transparent !important;
-        }}
-        
-        [data-testid="stForm"] {{
-            border: none !important;
-            padding: 0 !important;
-            margin-top: 0px !important; 
-            background-color: transparent !important;
-        }}
-
-        [data-testid="stSidebar"] [data-testid="InputInstructions"], 
-        [data-testid="stSidebar"] div[data-testid="stFormSubmitInstructions"] {{
-            display: none !important;
-            visibility: hidden !important;
-            opacity: 0 !important;
-            height: 0 !important;
-            width: 0 !important;
-        }}
-        
-        [data-testid="stSidebar"] button[kind="primary"] {{
-            background-color: #ff4b4b !important; 
-            border: none !important;
-            color: #ffffff !important;
-            font-weight: bold !important;
-            font-size: 16px !important;
-            border-radius: 6px !important;
-            padding: 12px !important;
-            margin-top: 4px !important;
-        }}
-        [data-testid="stSidebar"] button[kind="primary"]:hover {{
-            background-color: #ff3333 !important;
-        }}
-        [data-testid="stSidebarUserContent"] {{
-            padding-top: 0rem !important; 
-        }}
-        [data-testid="stSidebar"] div[data-testid="stVerticalBlock"] {{
-            gap: 0.4rem !important; 
-        }}
-        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
-        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h1,
-        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h3 {{
-            margin-top: 0 !important;
-            margin-bottom: 0 !important;
-            padding-top: 0 !important;
-            padding-bottom: 0 !important;
-            line-height: 1.3 !important;
-        }}
-
-        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h3 {{
-            margin-top: 0 !important;
-            margin-bottom: 0 !important;
-            padding-top: 0 !important;
-            padding-bottom: 16px !important;
-            line-height: 1.3 !important;
-        }}
-
-        /* FIX SPINNER ALIGNMENT */
-        [data-testid="stSpinner"] {{
-            align-items: center !important;
-            margin-top: 10px !important;
-        }}
-        
-        [data-testid="stSpinner"] div[data-testid="stMarkdownContainer"] {{
-            margin: 0 !important;
-            padding: 0 !important;
-            display: flex !important;
-            align-items: center !important;
-        }}
-        
-        [data-testid="stSpinner"] p {{
-            margin: 0 !important;
-            padding: 0 !important;
-        }}
-        
-    </style>
-    """,
-    unsafe_allow_html=True
-)
-
-# ==========================================
-# 4. FUNCTIONS LOGIC
-# ==========================================
-
-def init_browser_and_get_captcha():
-    options = Options()
-    options.add_argument('--headless')
-    options.add_argument('--disable-gpu')
-    options.add_argument('--no-sandbox')
-    options.add_argument('--disable-dev-shm-usage')
-    options.add_argument('--window-size=1920,1080')
-    options.add_argument('user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36')
-    
-    options.binary_location = "/usr/bin/chromium"
-    service = Service("/usr/bin/chromedriver")
-    
-    driver = webdriver.Chrome(service=service, options=options)
-    
-    try:
-        driver.get("https://sso.iu.edu.sa")
-        time.sleep(2) 
-        
-        try:
-            uni_login_btn = driver.find_element(By.XPATH, "//*[contains(text(), 'الجامعي') or contains(text(), 'Employee')]")
-            if uni_login_btn.is_displayed():
-                driver.execute_script("arguments[0].click();", uni_login_btn)
-                time.sleep(1)
-        except:
-            pass 
-
-        try:
-            captcha_img_element = driver.find_element(By.XPATH, "//img[contains(translate(@src, 'CAPTCHA', 'captcha'), 'captcha')]")
-        except:
-            captcha_img_element = driver.find_element(By.XPATH, "(//form//img)[last()]")
-            
-        img_bytes = captcha_img_element.screenshot_as_png
-        
-        st.session_state.live_driver = driver
-        st.session_state.captcha_img_bytes = img_bytes
-        st.session_state.waiting_for_captcha = True
-        
-    except Exception as e:
-        driver.quit()
-        raise Exception(f"Failed to initialize login page. {str(e)}")
-
-def submit_captcha_and_scrape(username, password, captcha_val):
-    driver = st.session_state.live_driver
-    try:
-        text_inputs = WebDriverWait(driver, 10).until(
-            EC.presence_of_all_elements_located((By.XPATH, "//input[@type='text' and not(@type='hidden')]"))
-        )
-        user_field = text_inputs[0]
-        captcha_input = text_inputs[-1] 
-        pass_field = driver.find_element(By.XPATH, "//input[@type='password']")
-        
-        user_field.clear()
-        user_field.send_keys(username)
-        pass_field.clear()
-        pass_field.send_keys(password)
-        captcha_input.clear()
-        captcha_input.send_keys(captcha_val)
-        
-        time.sleep(0.5) 
-        captcha_input.send_keys(Keys.RETURN)
-        
-        try:
-            WebDriverWait(driver, 15).until(EC.url_contains("Dashboard"))
-        except:
-            driver.save_screenshot("error_screenshot.png")
-            raise Exception("Login rejected! Please check your Student ID, Password, or CAPTCHA.")
-            
-        ksa_time = datetime.utcnow() + timedelta(hours=3)
-        time_str = ksa_time.strftime("%d/%m/%Y at %I:%M %p")
-            
-        driver.get("https://cas.iu.edu.sa/cas/eregister")
-        
-        WebDriverWait(driver, 35).until(
-            EC.url_contains("homeIndex.faces")
-        )
-        
-        electronic_reg_menu = WebDriverWait(driver, 25).until(
-            EC.presence_of_element_located((By.XPATH, "//a[contains(., 'التسجيل الإلكتروني') or contains(., 'Electronic')]"))
-        )
-        driver.execute_script("arguments[0].click();", electronic_reg_menu)
-        time.sleep(1.5) 
-
-        enrolled_menu = WebDriverWait(driver, 10).until(
-            EC.presence_of_element_located((By.XPATH, "//a[contains(., 'المقررات المسجلة')]"))
-        )
-        driver.execute_script("arguments[0].click();", enrolled_menu)
-        time.sleep(4) 
-        
-        soup_enrolled = BeautifulSoup(driver.page_source, "html.parser")
-        
-        enrolled_tbody = None
-        for tbody in soup_enrolled.find_all("tbody"):
-            first_tr = tbody.find("tr")
-            if first_tr and first_tr.has_attr("class") and len(first_tr["class"]) > 0 and first_tr["class"][0] in ["ROW1", "ROW2"]:
-                enrolled_tbody = tbody
-                break
-                
-        enrolled_ids = []
-        if enrolled_tbody:
-            for tr in enrolled_tbody.find_all("tr", class_=lambda c: c in ["ROW1", "ROW2"]):
-                cols = tr.find_all("td")
-                if len(cols) >= 4:
-                    shuba = cols[3].text.strip()
-                    if shuba.isdigit():
-                        enrolled_ids.append(shuba)
-                        
-        enrolled_str = ", ".join(enrolled_ids)
-        raw_enrolled_html = f"<!-- SYNC_TIME: {time_str} -->\n" + str(enrolled_tbody) if enrolled_tbody else f"<!-- SYNC_TIME: {time_str} -->\n<tbody></tbody>"
-
-        electronic_reg_menu = driver.find_element(By.XPATH, "//a[contains(., 'التسجيل الإلكتروني') or contains(., 'Electronic')]")
-        driver.execute_script("arguments[0].click();", electronic_reg_menu)
-        time.sleep(1.5)
-
-        course_plan_menu = WebDriverWait(driver, 25).until(
-            EC.presence_of_element_located((By.XPATH, "//a[contains(., 'المقررات المطروحة وفق الخطة') or contains(., 'Course')]"))
-        )
-        driver.execute_script("arguments[0].click();", course_plan_menu)
-        
-        time.sleep(5)
-        
-        soup = BeautifulSoup(driver.page_source, "html.parser")
-        target_tbody = None
-        
-        for tbody in soup.find_all("tbody"):
-            first_tr = tbody.find("tr")
-            if first_tr and first_tr.has_attr("class"):
-                target_tbody = tbody
-                break
-                
-        if target_tbody is None:
-            driver.save_screenshot("error_screenshot.png")
-            raise Exception("Could not find the main timetable <tbody>.")
-            
-        final_html = f"<!-- SYNC_TIME: {time_str} -->\n<!-- STUDENT_ID: {username} -->\n" + str(target_tbody)
-        return final_html, raw_enrolled_html, enrolled_str
-        
-    finally:
-        driver.quit()
-        st.session_state.live_driver = None
-        st.session_state.waiting_for_captcha = False
-
-def parse_html_to_dataframe(html_content):
-    soup = BeautifulSoup(html_content, "html.parser")
-    extracted_rows = []
-
-    rows = soup.find_all("tr")
-    for row in rows:
-        cols = row.find_all("td")
-        if not cols or len(cols) < 7:
-            continue
-
-        code = cols[0].text.strip()
-        name = cols[1].text.strip()
-        course_id = cols[2].text.strip()
-        status = cols[5].text.strip()
-
-        instructor_input = cols[6].find(
-            "input", id=lambda x: x and x.endswith(":instructor")
-        )
-        section_input = cols[6].find(
-            "input", id=lambda x: x and x.endswith(":section")
-        )
-
-        raw_instructor = (
-            instructor_input["value"].strip() if instructor_input else ""
-        )
-        raw_section = section_input["value"].strip() if section_input else ""
-
-        teacher = "TBD" if "لم يحدد" in raw_instructor else raw_instructor
-
-        venue_list = []
-        hall = ""
-
-        if "@t" in raw_section and "@r" in raw_section:
-            sessions = raw_section.split("@n")
-            for session in sessions:
-                session = session.strip()
-                if not session:
-                    continue
-
-                parts = session.split("@t")
-                days = parts[0].strip().split()
-                time_and_room = parts[1].split("@r")
-                time_str = time_and_room[0].strip()
-                room = time_and_room[1].strip()
-
-                start_time = time_str.split("-")[0].strip()
-                try:
-                    raw_hour = int(start_time.split(":")[0].strip())
-                    if "م" in start_time and raw_hour != 12:
-                        raw_hour += 12
-                    elif "ص" in start_time and raw_hour == 12:
-                        raw_hour = 0
-                    hour = f"{raw_hour:02d}"
-                except ValueError:
-                    hour = time_str.split(":")[0].strip()
-
-                for day in days:
-                    venue_list.append(f"{day}- {hour}")
-
-                if not hall:
-                    hall = f"SHR {room}"
-
-        venue_list.sort()
-        venue_final = ", ".join(venue_list)
-        if venue_final:
-            venue_final = f"{venue_final}"
-
-        extracted_rows.append({
-            "CODE": code,
-            "NAME": name,
-            "ID": int(course_id) if course_id.isdigit() else course_id,
-            "HALL": hall,
-            "VENUE": venue_final,
-            "TEACHER": teacher,
-            "STATUS": status,
-        })
-
-    return pd.DataFrame(extracted_rows)
-
-def push_to_github(repo, file_path, content, commit_message):
-    try:
-        contents = repo.get_contents(file_path)
-        repo.update_file(contents.path, commit_message, content, contents.sha)
-    except Exception:
-        repo.create_file(file_path, commit_message, content)
-
-
-# ==========================================
-# 5. SIDEBAR - FETCH PORTAL DATA (CONTAINER)
-# ==========================================
-with st.sidebar.container(border=True):
-    st.markdown("### 🌐 Sync Data From Portal")
-    
-    # --- PHASE 1: Fetch Captcha Session ---
-    if not st.session_state.waiting_for_captcha:
-        if st.button("Login And Scrap Data from Portal", use_container_width=True):
-            if os.path.exists("error_screenshot.png"):
-                os.remove("error_screenshot.png")
-                
-            with st.spinner("Connecting to sso.iu.edu.sa"):
-                try:
-                    init_browser_and_get_captcha()
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Error: {e}")
-
-    # --- PHASE 2: The UI Form ---
-    else:
-        # Dynamically invert, remove background, and inject the CAPTCHA
-        if st.session_state.get("captcha_img_bytes"):
-            try:
-                image_stream = io.BytesIO(st.session_state.captcha_img_bytes)
-                img = Image.open(image_stream).convert("RGB") 
-                inverted_img = ImageOps.invert(img)
-                rgba_img = inverted_img.convert("RGBA")
-                data = rgba_img.getdata()
-                
-                new_data = []
-                for item in data:
-                    if item[0] < 50 and item[1] < 50 and item[2] < 50:
-                        new_data.append((255, 255, 255, 0)) 
-                    else:
-                        new_data.append(item) 
-                        
-                rgba_img.putdata(new_data)
-                buffered = io.BytesIO()
-                rgba_img.save(buffered, format="PNG") 
-                captcha_b64 = base64.b64encode(buffered.getvalue()).decode("utf-8")
-                
-            except Exception as e:
-                captcha_b64 = base64.b64encode(st.session_state.captcha_img_bytes).decode("utf-8")
-                
-            st.markdown(
-                f"""
-                <style>
-                [data-testid="stSidebar"] input[aria-label^="CAPTCHA"] {{
-                    background-image: url("data:image/png;base64,{captcha_b64}") !important;
-                    background-position: right 6px center !important;
-                    background-size: 106px 34px !important;
-                    background-repeat: no-repeat !important;
-                    padding-right: 120px !important; 
-                }}
-                </style>
-                """,
-                unsafe_allow_html=True
-            )
-
-        with st.form(key="login_form", clear_on_submit=False):
-            portal_user = st.text_input("ID", placeholder="Enter Student ID", label_visibility="collapsed")
-            portal_pass = st.text_input("Pass", type="password", placeholder="Enter Password", label_visibility="collapsed")
-            user_captcha = st.text_input("CAPTCHA", placeholder="Enter Captcha Code", max_chars=5, label_visibility="collapsed")
-            submit_form = st.form_submit_button("Continue", type="primary", use_container_width=True)
-            
-        if submit_form:
-            if not portal_user or not portal_pass:
-                st.error("Please enter your Student ID and Password.")
-            elif not user_captcha or len(user_captcha) != 5:
-                st.error("Please enter exactly 5 digits for the CAPTCHA.")
-            else:
-                with st.spinner("Fetching Data From Portal"):
-                    try:
-                        st.session_state.portal_user = portal_user
-                        st.session_state.portal_pass = portal_pass
-                        
-                        raw_live_html, raw_enrolled_html, auto_enrolled = submit_captcha_and_scrape(
-                            st.session_state.portal_user, 
-                            st.session_state.portal_pass, 
-                            user_captcha
-                        )
-                        st.session_state.live_html_data = raw_live_html
-                        st.session_state.auto_enrolled = auto_enrolled
-                        
-                        with open("data.html", "w", encoding="utf-8") as f:
-                            f.write(f"<!-- STUDENT_ID: {st.session_state.portal_user} -->\n")
-                            f.write(raw_live_html)
-                            
-                        with open("enrolled.html", "w", encoding="utf-8") as f:
-                            f.write(f"<!-- STUDENT_ID: {st.session_state.portal_user} -->\n")
-                            f.write(raw_enrolled_html)
-                            
-                        if "GITHUB_TOKEN" in st.secrets and "GITHUB_REPO" in st.secrets:
-                            try:
-                                g = Github(st.secrets["GITHUB_TOKEN"])
-                                repo = g.get_repo(st.secrets["GITHUB_REPO"])
-                                push_to_github(repo, "data.html", raw_live_html, "Bot synced timetable <tbody>")
-                                push_to_github(repo, "enrolled.html", raw_enrolled_html, "Bot synced enrolled classes <tbody>")
-                                st.success("✅ Synced and pushed both files to GitHub!")
-                            except Exception as github_e:
-                                st.warning(f"Saved locally, but GitHub push failed: {github_e}")
-                        else:
-                            st.success("✅ Saved locally (GitHub secrets not configured).")
-                        
-                        if os.path.exists("error_screenshot.png"):
-                            os.remove("error_screenshot.png")
-                            
-                        st.rerun() 
-                            
-                    except Exception as e:
-                        st.error(f"Sync failed: {e}")
-                        if st.session_state.live_driver:
-                            st.session_state.live_driver.quit()
-                            st.session_state.live_driver = None
-                        st.session_state.waiting_for_captcha = False
-                        st.stop()
-
-
-# ==========================================
-# 6. READ SCRAPED DATA (CRITICAL)
-# ==========================================
-raw_df = pd.DataFrame() 
-if st.session_state.live_html_data:
-    raw_df = parse_html_to_dataframe(st.session_state.live_html_data)
-elif os.path.exists("data.html"):
-    with open("data.html", "r", encoding="utf-8") as f:
-        file_html_content = f.read()
-        if file_html_content.strip():
-            raw_df = parse_html_to_dataframe(file_html_content)
-
-# Safety kill switch
-if raw_df is None or raw_df.empty:
-    if st.session_state.waiting_for_captcha:
-        pass # Let the user fill out the form
-    else:
-        st.error("⚠️ No schedule data found. Please login to fetch fresh data.")
-        if os.path.exists("error_screenshot.png"):
-            st.image("error_screenshot.png", caption="Bot's view during the last failed attempt:")
-    st.stop()
-
-
-# ==========================================
-# 7. SIDEBAR - EXPORT DATA (CONTAINER)
-# ==========================================
-with st.sidebar.container(border=True):
-    st.markdown("### 📥 Export Raw Data")
-    try:
-        import re
-        import os
-        import pandas as pd
-        
-        # 1. Extract and format the exact sync time & ID from data.html
-        formatted_time = "UnknownTime"
-        extracted_id = "UnknownID"
-        
-        if os.path.exists("data.html"):
-            with open("data.html", "r", encoding="utf-8") as f:
-                content = f.read(500) # Increased size to catch both comments
-                
-                # Get Time
-                match_time = re.search(r'<!-- SYNC_TIME:\s*(.*?)\s*-->', content)
-                if match_time:
-                    raw_time_str = match_time.group(1)
-                    parsed_time = pd.to_datetime(raw_time_str) 
-                    formatted_time = parsed_time.strftime("%d%m%y%H%M")
-                    
-                # Get Student ID
-                match_id = re.search(r'<!-- STUDENT_ID:\s*(.*?)\s*-->', content)
-                if match_id:
-                    extracted_id = match_id.group(1).strip()
-        
-        # 2. Build the exact filename requested
-        excel_filename = f"MATROOHAT ({extracted_id}) {formatted_time}.xlsx"
-        
-        raw_excel_buffer = io.BytesIO()
-        with pd.ExcelWriter(raw_excel_buffer, engine='openpyxl') as writer:
-            raw_df.to_excel(writer, index=False, sheet_name="Scraped_Data")
-        
-        st.download_button(
-            label="Download All Scraped Data (Excel)",
-            data=raw_excel_buffer.getvalue(),
-            file_name=excel_filename,
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            use_container_width=True
-        )
-    except ModuleNotFoundError:
-        st.error("Can't Export Raw Data!")
-
-# ==========================================
-# 8. PARSE VALID SCHEDULE BLOCKS
-# ==========================================
-@st.cache_data
-def parse_schedule_blocks(df_input):
-    parsed_rows = []
-    for index, row in df_input.iterrows():
-        venue_str = str(row["VENUE"]).strip()
-        if venue_str == "nan" or not venue_str:
-            continue
-    
-        blocks = [b.strip() for b in venue_str.split(",")]
-        for block in blocks:
-            if "-" in block:
-                parts = block.split("-")
-                try:
-                    day = int(parts[0].strip())
-                    start_time = int(parts[1].strip())
-                    new_row = row.copy()
-                    new_row["day"] = day
-                    new_row["start_time"] = start_time
-                    new_row["end_time"] = start_time + 1
-                    parsed_rows.append(new_row)
-                except ValueError:
-                    continue
-    return pd.DataFrame(parsed_rows)
-
-parsed_df = parse_schedule_blocks(raw_df)
-
-if parsed_df.empty:
-    st.error("⚠️ The scraped data contains no valid schedule blocks. The university portal might be empty.")
-    st.stop()
-
-# =========================================================================================================================
-# =========================================================================================================================
-# ===============================================Filters===================================================================
-# =========================================================================================================================
-# =========================================================================================================================
-# ==========================================
-# 9. PURE NATIVE STREAMLIT FILTERS (Checkboxes + Global Included/Excepted Hours)
-# ==========================================
-for exp_key in ["exp_day", "exp_avail", "exp_halls", "exp_teachers"]:
-    if exp_key not in st.session_state:
-        st.session_state[exp_key] = False
-
-# Initialize preset checkboxes, global slot overrides, and per-day filter states once
-for preset_key in [
-    "preset_all",
-    "preset_morning",
-    "preset_evening",
-    "preset_except_mon",
-    "preset_only_mon",
-]:
-    if preset_key not in st.session_state:
-        st.session_state[preset_key] = False
-
-if "global_included" not in st.session_state:
-    st.session_state["global_included"] = ""
-if "global_exceptions" not in st.session_state:
-    st.session_state["global_exceptions"] = ""
-
-for d_init in range(1, 6):
-    if f"chk_{d_init}" not in st.session_state:
-        st.session_state[f"chk_{d_init}"] = True
-    if f"slide_{d_init}" not in st.session_state:
-        st.session_state[f"slide_{d_init}"] = (8, 12)
-
-if "prev_slide_2" not in st.session_state:
-    st.session_state["prev_slide_2"] = (8, 12)
-
-
-def parse_day_hour_slots(slot_str):
-    """
-    Parses global Day-Hour inputs into a set of (day, hour) tuples.
-    Supports formats like: '2-10', '2-10, 1-11', '2- 08', '2-8&9', '2-10 & 3-11', '2-10:00', and Arabic numerals.
-    """
-    if not slot_str or not str(slot_str).strip():
-        return set()
-
-    arabic_to_western = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
-    cleaned = str(slot_str).translate(arabic_to_western)
-    cleaned = cleaned.replace("–", "-").replace("—", "-")
-    # Strip minute parts (e.g., 2-10:00 -> 2-10)
-    cleaned = re.sub(r":\d+", "", cleaned)
-
-    slots = set()
-    pattern = r"(\d+)\s*-\s*(\d+(?:\s*&\s*\d+(?!\s*-))*)"
-    for day_str, hours_group in re.findall(pattern, cleaned):
-        day_num = int(day_str)
-        for hour_str in re.findall(r"\d+", hours_group):
-            slots.add((day_num, int(hour_str)))
-    return slots
-
-
-def _active_base_range():
-    if st.session_state.get("preset_all"):
-        return (8, 17)
-    if st.session_state.get("preset_morning"):
-        return (8, 12)
-    if st.session_state.get("preset_evening"):
-        return (13, 17)
-    prev = st.session_state.get("prev_slide_2", (8, 12))
-    return prev if prev != (8, 9) else (8, 12)
-
-
-def on_range_preset_change(selected_key):
-    range_map = {
-        "preset_all": (8, 17),
-        "preset_morning": (8, 12),
-        "preset_evening": (13, 17),
-    }
-    if not st.session_state[selected_key]:
-        return
-
-    for k in range_map:
-        if k != selected_key:
-            st.session_state[k] = False
-
-    target_range = range_map[selected_key]
-    st.session_state["prev_slide_2"] = target_range
-
-    for d in range(1, 6):
-        st.session_state[f"chk_{d}"] = True
-        if d == 2 and st.session_state.get("preset_only_mon"):
-            st.session_state["slide_2"] = (8, 9)
-        elif d == 2 and st.session_state.get("preset_except_mon"):
-            st.session_state["slide_2"] = (
-                max(11, target_range[0]),
-                max(11, target_range[1]),
-            )
-        else:
-            st.session_state[f"slide_{d}"] = target_range
-
-
-def on_except_mon_change():
-    if st.session_state["preset_except_mon"]:
-        was_only_mon = st.session_state.get("preset_only_mon", False)
-        st.session_state["preset_only_mon"] = False
-        st.session_state["chk_2"] = True
-
-        cur_2 = st.session_state.get("slide_2", (8, 12))
-        if not was_only_mon and cur_2 != (8, 9):
-            st.session_state["prev_slide_2"] = cur_2
-
-        base_start, base_end = _active_base_range()
-        st.session_state["slide_2"] = (max(11, base_start), max(11, base_end))
-    else:
-        st.session_state["slide_2"] = _active_base_range()
-
-
-def on_only_mon_change():
-    if st.session_state["preset_only_mon"]:
-        was_except_mon = st.session_state.get("preset_except_mon", False)
-        st.session_state["preset_except_mon"] = False
-        st.session_state["chk_2"] = True
-
-        cur_2 = st.session_state.get("slide_2", (8, 12))
-        if not was_except_mon and cur_2 != (8, 9):
-            st.session_state["prev_slide_2"] = cur_2
-
-        st.session_state["slide_2"] = (8, 9)
-    else:
-        st.session_state["slide_2"] = _active_base_range()
-
-
-def on_manual_day_change(day_num):
-    if not st.session_state[f"chk_{day_num}"]:
-        st.session_state["preset_all"] = False
-        st.session_state["preset_morning"] = False
-        st.session_state["preset_evening"] = False
-        if day_num == 2:
-            st.session_state["preset_except_mon"] = False
-            st.session_state["preset_only_mon"] = False
-        return
-
-    if day_num == 2:
-        cur_2 = st.session_state["slide_2"]
-        if cur_2 != (8, 9):
-            st.session_state["preset_only_mon"] = False
-        if cur_2[0] < 11:
-            st.session_state["preset_except_mon"] = False
-
-        if not st.session_state["preset_only_mon"] and not st.session_state["preset_except_mon"]:
-            st.session_state["prev_slide_2"] = cur_2
-        elif st.session_state["preset_except_mon"]:
-            prev_start = st.session_state.get("prev_slide_2", (8, 12))[0]
-            st.session_state["prev_slide_2"] = (prev_start, cur_2[1])
-
-    for k, expected in [
-        ("preset_all", (8, 17)),
-        ("preset_morning", (8, 12)),
-        ("preset_evening", (13, 17)),
-    ]:
-        if st.session_state[k]:
-            matches_all = True
-            for d in range(1, 6):
-                if not st.session_state[f"chk_{d}"]:
-                    matches_all = False
-                    break
-                if d == 2 and st.session_state["preset_only_mon"]:
-                    expected_d = (8, 9)
-                elif d == 2 and st.session_state["preset_except_mon"]:
-                    expected_d = (max(11, expected[0]), max(11, expected[1]))
-                else:
-                    expected_d = expected
-                if st.session_state[f"slide_{d}"] != expected_d:
-                    matches_all = False
-                    break
-            if not matches_all:
-                st.session_state[k] = False
-
-
-with st.sidebar.expander("⚙️ Filter By Day & Time", expanded=st.session_state["exp_day"]):
-    # --- Instant Preset Checkboxes ---
-    with st.container(border=True):
-        st.checkbox(
-            "All Schedule",
-            key="preset_all",
-            on_change=on_range_preset_change,
-            args=("preset_all",),
-        )
-        st.checkbox(
-            "Morning Schedule",
-            key="preset_morning",
-            on_change=on_range_preset_change,
-            args=("preset_morning",),
-        )
-        st.checkbox(
-            "Evening Schedule",
-            key="preset_evening",
-            on_change=on_range_preset_change,
-            args=("preset_evening",),
-        )
-        st.checkbox(
-            "Monday Until 9:50 AM",
-            key="preset_only_mon",
-            on_change=on_only_mon_change,
-        )
-        st.checkbox(
-            "Monday from 11AM",
-            key="preset_except_mon",
-            on_change=on_except_mon_change,
-        )
-
-    # --- Global Included & Excepted Hours ---
-    with st.container(border=True):
-        st.markdown(
-            "<div style='font-size: 13px; color: #cccccc; padding-bottom: 12px;'>Included Hours</div>",
-            unsafe_allow_html=True,
-        )
-        global_included_str = st.text_input(
-            "Global Included Hours",
-            placeholder="e.g. 2-13, 3-14",
-            key="global_included",
-            label_visibility="collapsed",
-        )
-
-        st.markdown(
-            "<div style='font-size: 13px; color: #cccccc; padding-top: 8px; padding-bottom: 12px;'>Excepted Hours</div>",
-            unsafe_allow_html=True,
-        )
-        global_exception_str = st.text_input(
-            "Global Exceptions",
-            placeholder="e.g. 2-10, 1-11",
-            key="global_exceptions",
-            label_visibility="collapsed",
-        )
-
-    days_config = {
-        1: "1 Sunday",
-        2: "2 Monday",
-        3: "3 Tuesday",
-        4: "4 Wednesday",
-        5: "5 Thursday",
-    }
-
-    day_filters = {}
-
-    for day_num, label in days_config.items():
-        with st.container(border=True):
-            is_on = st.checkbox(
-                label,
-                key=f"chk_{day_num}",
-                on_change=on_manual_day_change,
-                args=(day_num,),
-            )
-
-            time_range = st.slider(
-                "Hours",
-                8,
-                17,
-                format="%02d",
-                key=f"slide_{day_num}",
-                label_visibility="collapsed",
-                disabled=not is_on,
-                on_change=on_manual_day_change,
-                args=(day_num,),
-            )
-
-            day_filters[day_num] = {"range": time_range} if is_on else None
-
-included_slots = parse_day_hour_slots(global_included_str)
-excepted_slots = parse_day_hour_slots(global_exception_str)
-
-
-def is_valid_time(row):
-    day = int(row["day"])
-    start = int(row["start_time"])
-    if (day, start) in excepted_slots:
-        return False
-    if (day, start) in included_slots:
-        return True
-    config = day_filters.get(day)
-    if config is None:
-        return False
-    r_start, r_end = config["range"]
-    return r_start <= start <= r_end
-
-
-is_valid_mask = parsed_df.apply(is_valid_time, axis=1)
-invalid_ids = parsed_df.loc[~is_valid_mask, "ID"].unique()
-valid_blocks_df = parsed_df[~parsed_df["ID"].isin(invalid_ids)].copy()
-
-
-# ==========================================
-# 9B. ENROLLMENT & AVAILABILITY OVERRIDES
-# ==========================================
-with st.sidebar.expander("⚙️ Filter By Availability", expanded=st.session_state["exp_avail"]):
-    enrolled_ids_str = st.session_state.get("auto_enrolled", "")
-    enrolled_ids = [s.strip() for s in enrolled_ids_str.split(",") if s.strip()]
-
-    if not enrolled_ids and os.path.exists("enrolled.html"):
-        with open("enrolled.html", "r", encoding="utf-8") as f:
-            soup_enc = BeautifulSoup(f.read(), "html.parser")
-            for tr in soup_enc.find_all("tr", class_=lambda c: c in ["ROW1", "ROW2"]):
-                cols = tr.find_all("td")
-                if len(cols) >= 4:
-                    sh = cols[3].text.strip()
-                    if sh.isdigit():
-                        enrolled_ids.append(sh)
-
-    if "STATUS" in raw_df.columns:
-        show_opened = st.checkbox("Opened", value=True)
-        show_enrolled = st.checkbox("Enrolled", value=True)
-        show_closed = st.checkbox("Closed", value=False)
-        
-        closed_mask = valid_blocks_df["STATUS"].astype(str).str.contains("مغلقة", na=False)
-        is_enrolled_mask = valid_blocks_df["ID"].astype(str).isin(enrolled_ids) if enrolled_ids else pd.Series(False, index=valid_blocks_df.index)
-
-        allowed_masks = []
-        if show_opened:
-            allowed_masks.append(~closed_mask & ~is_enrolled_mask)
-        if show_enrolled:
-            allowed_masks.append(is_enrolled_mask)
-        if show_closed:
-            allowed_masks.append(closed_mask & ~is_enrolled_mask)
-
-        if allowed_masks:
-            final_mask = allowed_masks[0]
-            for m in allowed_masks[1:]:
-                final_mask = final_mask | m
-            valid_blocks_df = valid_blocks_df[final_mask]
-        else:
-            valid_blocks_df = valid_blocks_df.iloc[0:0]
-
-# ==========================================
-# 10. GLOBAL HALL & SHUBA RULES (REQUIRE / BAN)
-# ==========================================
-with st.sidebar.expander("⚙️ Filter By Hall & IDs", expanded=st.session_state["exp_halls"]):
-    all_halls = sorted(
-        [str(h) for h in raw_df["HALL"].dropna().astype(str).unique() if h.strip()]
-    )
-    all_shubas = sorted(
-        [str(s) for s in raw_df["ID"].dropna().astype(str).unique() if s.strip()]
-    )
-
-    banned_halls = st.multiselect(
-        "Ban Halls", options=all_halls, key="global_ban_halls"
-    )
-    remaining_halls = [h for h in all_halls if h not in banned_halls]
-    required_halls = st.multiselect(
-        "Require Halls", options=remaining_halls, key="global_req_halls"
-    )
-
-    banned_shubas = st.multiselect(
-        "Ban Shubas (IDs)", options=all_shubas, key="global_ban_shubas"
-    )
-    remaining_shubas = [s for s in all_shubas if s not in banned_shubas]
-    required_shubas = st.multiselect(
-        "Require Shubas (IDs)", options=remaining_shubas, key="global_req_shubas"
-    )
-
-if banned_halls:
-    valid_blocks_df = valid_blocks_df[
-        ~valid_blocks_df["HALL"].astype(str).isin(banned_halls)
-    ]
-if required_halls:
-    valid_blocks_df = valid_blocks_df[
-        valid_blocks_df["HALL"].astype(str).isin(required_halls)
-    ]
-
-if banned_shubas:
-    valid_blocks_df = valid_blocks_df[
-        ~valid_blocks_df["ID"].astype(str).isin(banned_shubas)
-    ]
-if required_shubas:
-    valid_blocks_df = valid_blocks_df[
-        valid_blocks_df["ID"].astype(str).isin(required_shubas)
-    ]
-
-# ==========================================
-# 11. SUBJECT-SPECIFIC TEACHER RULES
-# ==========================================
-with st.sidebar.expander("⚙️ Filter By teachers", expanded=st.session_state["exp_teachers"]):
-    all_subjects = [str(c) for c in raw_df["CODE"].dropna().drop_duplicates().astype(str)]
-    subject_rules = {}
-    
-    if not all_subjects:
-        st.markdown("<p style='color: #888888; font-size: 14px;'>No subjects available to filter.</p>", unsafe_allow_html=True)
-
-    for subj in all_subjects:
-        subj_name_row = raw_df[raw_df["CODE"].astype(str) == subj]
-        subj_name = subj_name_row["NAME"].iloc[0] if not subj_name_row.empty else ""
-
-        with st.container(border=True):
-            st.markdown(f"<div dir='rtl' style='font-size: 14px; font-weight: bold; margin-bottom: 4px; color: #ffffff; text-align: right;'>📚 {subj_name}</div>", unsafe_allow_html=True)
-            
-            teachers_for_subj = sorted(
-                raw_df[raw_df["CODE"].astype(str) == subj]["TEACHER"].astype(str).unique()
-            )
-
-            banned_t = st.multiselect(
-                "Ban Teachers", options=teachers_for_subj, key=f"ban_{subj}"
-            )
-            remaining_t = [t for t in teachers_for_subj if t not in banned_t]
-            required_t = st.multiselect(
-                "Require Teacher", options=remaining_t, key=f"req_{subj}"
-            )
-
-            subject_rules[subj] = {"ban": banned_t, "require": required_t}
-
-# Process the rules correctly
-for subj, rules in subject_rules.items():
-    if rules["ban"]:
-        valid_blocks_df = valid_blocks_df[
-            ~(
-                (valid_blocks_df["CODE"].astype(str) == subj)
-                & (valid_blocks_df["TEACHER"].isin(rules["ban"]))
-            )
-        ]
-    if rules["require"]:
-        valid_blocks_df = valid_blocks_df[
-            ~(
-                (valid_blocks_df["CODE"].astype(str) == subj)
-                & (~valid_blocks_df["TEACHER"].isin(rules["require"]))
-            )
-        ]
-
-# ==========================================
-# 11B. SIDEBAR - COPY TEACHERS LIST
-# ==========================================
-with st.sidebar.expander("📋 Copy Teachers List", expanded=False):
-    st.markdown(
-        """
-        <style>
-            [data-testid="stSidebar"] [data-testid="stCode"] pre,
-            [data-testid="stSidebar"] [data-testid="stCode"] code {
-                direction: rtl !important;
-                text-align: right !important;
-                font-family: 'Tajawal', sans-serif !important;
-                white-space: pre-wrap !important;
-                font-size: 13px !important;
-                line-height: 1.7 !important;
+      </style>
+<script src="/iu/include/js/table/table.js" type="text/javascript"></script>
+<script src="/iu/include/js/table/tooltipTable.js" type="text/javascript"></script>
+<link href="/iu/include/js/time_table/tooltip.css" rel="stylesheet" type="text/css"/>
+<script src="/iu/include/js/time_table/tooltip.js" type="text/javascript"></script>
+<script type="text/javascript">
+      
+            function  showToolTip(event,index){
+                document.getElementById("instructorDiv").innerHTML = document.getElementById("myForm:offeredCoursesTable:"+index+":instructor").value;
+                document.getElementById("sectionDiv").innerHTML = splitTime(document.getElementById("myForm:offeredCoursesTable:"+index+":section").value);
+                document.getElementById("examPeriodDiv").innerHTML = document.getElementById("myForm:offeredCoursesTable:"+index+":examPeriod").value;
+
+                popUp(event,"divsData",400,300);
             }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    use_filtered_teachers = st.checkbox(
-        "Apply current filters", value=False, key="copy_teachers_filtered"
-    )
-    source_df = valid_blocks_df if use_filtered_teachers else raw_df
-
-    subject_name_map = {}
-    for subj in all_subjects:
-        row_match = raw_df[raw_df["CODE"].astype(str) == subj]
-        subject_name_map[subj] = (
-            row_match["NAME"].iloc[0] if not row_match.empty else subj
-        )
-
-    copy_scope = st.selectbox(
-        "Subject",
-        options=["All Subjects"] + all_subjects,
-        format_func=lambda x: "All Subjects" if x == "All Subjects" else subject_name_map.get(x, x),
-        key="copy_teachers_scope",
-        label_visibility="collapsed",
-    )
-
-    selected_subjects = all_subjects if copy_scope == "All Subjects" else [copy_scope]
-    blocks_text = []
-
-    for subj in selected_subjects:
-        subj_name = subject_name_map.get(subj, subj)
-        subj_rows = source_df[source_df["CODE"].astype(str) == subj]
-
-        teachers_set = set()
-        has_tbd = False
-
-        for raw_t in subj_rows["TEACHER"].fillna("").astype(str):
-            t = raw_t.strip()
-            if not t or t.upper() == "TBD" or "لم يحدد" in t:
-                has_tbd = True
-            else:
-                teachers_set.add(t)
-
-        teachers = sorted(teachers_set)
-        lines = [f"الأساتذة المحددون لمادة {subj_name}:"]
-
-        if teachers:
-            for idx, teacher_name in enumerate(teachers, start=1):
-                lines.append(f"{idx}- {teacher_name}")
-            if has_tbd:
-                lines.append("ودكاترة لم يتم تحديدهم من قبل الكلية")
-        elif has_tbd:
-            lines.append("لم يتم تحديد الأساتذة من قبل الكلية بعد")
-        else:
-            lines.append("لا توجد شعب مطابقة للفلاتر الحالية")
-
-        blocks_text.append("\n".join(lines))
-
-    final_teachers_text = "\n\n".join(blocks_text)
-    st.code(final_teachers_text, language=None)
-
-
-# ==========================================
-# 12. DATA GROUPING & SOLVER
-# ==========================================
-sections_by_subject = {}
-# Use an ordered collection to preserve the exact appearance order from raw_df
-for code, group in valid_blocks_df.groupby("CODE", sort=False):
-    sections_by_subject[str(code)] = []
-    for sec_id, sec_group in group.groupby("ID", sort=False):
-        blocks = [
-            {"day": r["day"], "start_time": r["start_time"]}
-            for _, r in sec_group.iterrows()
-        ]
-        matching_row = raw_df[raw_df["ID"] == sec_id].iloc[0]
-
-        sections_by_subject[str(code)].append({
-            "code": str(code),
-            "name": matching_row["NAME"],
-            "id": sec_id,
-            "hall": matching_row["HALL"],
-            "venue": matching_row["VENUE"],
-            "teacher": matching_row["TEACHER"],
-            "status": matching_row.get("STATUS", "N/A"),
-            "blocks": blocks,
-        })
-
-target_subjects = list(sections_by_subject.keys())
-total_required_subjects = len(all_subjects)
-
-if len(target_subjects) < total_required_subjects:
-    st.error("No Valid Schedule Found.")
-    st.stop()
-
-@st.cache_data
-def generate_schedules(subjects_dict, targets):
-    valid_schedules = []
-
-    def backtrack(idx, current_schedule, occupied_slots):
-        if len(valid_schedules) >= 100:
-            return
-        if idx == len(targets):
-            valid_schedules.append(list(current_schedule))
-            return
-        for section in subjects_dict[targets[idx]]:
-            overlap = False
-            for b in section["blocks"]:
-                if (b["day"], b["start_time"]) in occupied_slots:
-                    overlap = True
-                    break
-            if not overlap:
-                current_schedule.append(section)
-                for b in section["blocks"]:
-                    occupied_slots.add((b["day"], b["start_time"]))
-                backtrack(idx + 1, current_schedule, occupied_slots)
-                current_schedule.pop()
-                for b in section["blocks"]:
-                    occupied_slots.remove((b["day"], b["start_time"]))
-
-    backtrack(0, [], set())
-    return valid_schedules
-
-
-schedules = (
-    generate_schedules(sections_by_subject, target_subjects)
-    if target_subjects
-    else []
-)
-
-def calculate_schedule_score(schedule):
-    day_slots = {}
-    for sec in schedule:
-        for b in sec["blocks"]:
-            d, t = b["day"], b["start_time"]
-            if d not in day_slots:
-                day_slots[d] = []
-            day_slots[d].append(t)
-
-    total_gaps = 0
-    for d, times in day_slots.items():
-        times = sorted(list(set(times)))
-        if len(times) > 1:
-            span = (max(times) + 1) - min(times)
-            gaps = span - len(times)
-            total_gaps += gaps
-    return total_gaps
-
-schedules = sorted(schedules, key=calculate_schedule_score)
-
-# ==========================================
-# 13. IMAGE GENERATOR & UI RENDERING
-# ==========================================
-
-def fix_arabic(text):
-    if not text.strip():
-        return ""
-    return get_display(arabic_reshaper.reshape(str(text)))
-
-def draw_schedule_image(schedule):
-    import matplotlib.font_manager as fm
-    
-    # Setup figure with dark background
-    fig, ax = plt.subplots(figsize=(12, 7), facecolor='#000000')
-    ax.set_facecolor('#000000')
-    ax.axis("tight")
-    ax.axis("off")
-
-    # Correct right-to-left column headers matching visual view
-    cols = ["الوقت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس"]
-    cols_reshaped = [fix_arabic(c) for c in cols]
-
-    # Dynamically find active hours just like the visual view
-    active_hours = set()
-    for section in schedule:
-        for b in section["blocks"]:
-            active_hours.add(b["start_time"])
-    sorted_hours = sorted(list(active_hours))
-
-    if not sorted_hours:
-        sorted_hours = list(range(8, 13))
-
-    num_rows = len(sorted_hours)
-    cell_text = [["" for _ in range(6)] for _ in range(num_rows)]
-    cell_details = [["" for _ in range(6)] for _ in range(num_rows)]
-    
-    # Map day numbers to column index (Sunday=1 -> col 1, Monday=2 -> col 2, etc.)
-    col_map = {1: 1, 2: 2, 3: 3, 4: 4, 5: 5}
-
-    for row_idx, hour in enumerate(sorted_hours):
-        cell_text[row_idx][0] = f"{hour}:00"
-
-    for section in schedule:
-        code_val = section['code']
-        sec_id = section['id']
-        raw_hall = str(section.get('hall', '')).replace("ش", "").replace("SHR", "").strip()
-        hall_str = f" - قــ {raw_hall}" if raw_hall else ""
-        
-        main_label = fix_arabic(code_val)
-        sub_label = fix_arabic(f"(شـ {sec_id}{hall_str})")
-
-        for b in section["blocks"]:
-            if b["start_time"] in sorted_hours:
-                row_idx = sorted_hours.index(b["start_time"])
-                col_idx = col_map.get(b["day"])
-                if col_idx is not None:
-                    cell_text[row_idx][col_idx] = main_label
-                    cell_details[row_idx][col_idx] = sub_label
-
-    # Build Matplotlib table
-    table = ax.table(
-        cellText=[["" for _ in range(6)] for _ in range(num_rows)],
-        colLabels=cols_reshaped,
-        loc="center",
-        cellLoc="center",
-    )
-    table.scale(1, 2.5)
-
-    # Check available system font safely
-    available_fonts = fm.get_font_names()
-    chosen_font = "Tajawal" if "Tajawal" in available_fonts else "Segoe UI"
-
-    # Style cells to match the dark theme, borders, and colors precisely
-    for (row, col), cell in table.get_celld().items():
-        cell.set_edgecolor("#333333")
-        cell.set_linewidth(1.0)
-        
-        if row == 0:
-            # Header Row (Dark Gray)
-            cell.set_facecolor("#212121")
-            text_obj = cell.get_text()
-            text_obj.set_text(cols_reshaped[col])
-            text_obj.set_fontname(chosen_font)
-            text_obj.set_fontsize(13)
-            text_obj.set_color("white")
-            text_obj.set_weight("bold")
-        else:
-            r_idx = row - 1
-            hour_val = sorted_hours[r_idx]
             
-            if col == 0:
-                # Time Column (Dark Gray)
-                cell.set_facecolor("#212121")
-                text_obj = cell.get_text()
-                text_obj.set_text(cell_text[r_idx][0])
-                text_obj.set_fontname(chosen_font)
-                text_obj.set_fontsize(12)
-                text_obj.set_color("white")
-                text_obj.set_weight("bold")
-            else:
-                day_num = 6 - col  # Maps back columns to days (Sunday=1 to Thursday=5)
-                has_content = cell_text[r_idx][col] != ""
+            function closeToolTip(event){
+                popUp(event,"divsData",0,0);
+            }
+          
+            function splitTime(timeString){
+                var time = timeString;
+                var element = "<table width='100%' border='0'>";
                 
-                if has_content:
-                    # Active Class Cell (Solid Black)
-                    cell.set_facecolor("#000000")
-                    main_str = cell_text[r_idx][col]
-                    sub_str = cell_details[r_idx][col]
-                    text_obj = cell.get_text()
-                    text_obj.set_text(f"{main_str}\n{sub_str}")
-                    text_obj.set_fontname(chosen_font)
-                    text_obj.set_fontsize(11)
-                    text_obj.set_color("white")
-                elif day_num == 2 and hour_val == 10:
-                    # Special red slot for Monday 10:00 AM (#220306)
-                    cell.set_facecolor("#220306")
-                    cell.get_text().set_text("")
-                else:
-                    # Empty cell (Solid Black)
-                    cell.set_facecolor("#000000")
-                    cell.get_text().set_text("")
+                element = element + '<tr><td align="center" class="toolTipText2">اليوم<//td>';
+                element = element + '<td align="center" class="toolTipText2">الوقت<//td>';
+                element = element + '<td align="center" class="toolTipText2">القاعة<//td><//tr>';
+                
+                var arraysTime = new Array();
+                var arraysDay = new Array();
+                var arraysRoms = new Array();
 
-    buf = io.BytesIO()
-    plt.savefig(buf, format="jpg", dpi=300, bbox_inches="tight", facecolor='#000000')
-    buf.seek(0)
-    plt.close(fig)
-    return buf.getvalue()
-
-if not schedules:
-    st.warning("No Valid Schedule Found.")
-else:
-    if "sched_idx" not in st.session_state:
-        st.session_state.sched_idx = 0
-
-    if st.session_state.sched_idx >= len(schedules):
-        st.session_state.sched_idx = 0
-
-    st.markdown("""
-        <style>
-            .stSelectbox > div > div {
-                min-height: 48px !important;
-                max-height: 48px !important;
-                height: 48px !important;
-                display: flex !important;
-                align-items: center !important;
-                box-sizing: border-box !important;
-                margin-bottom: 12px !important;
-            }
-
-            .stSelectbox div[data-baseweb="select"] > div {
-                min-height: 48px !important;
-                height: 48px !important;
-                display: flex !important;
-                align-items: center !important;
-            }
-        </style>
-    """, unsafe_allow_html=True)
-
-    total_count = len(schedules)
-    options_list = [f"Schedule {i+1:03d} of {total_count}" for i in range(total_count)]
-    
-    selected_option = st.selectbox(
-        "Select Schedule",
-        options=options_list,
-        index=st.session_state.sched_idx,
-        label_visibility="collapsed",
-        key="sched_selectbox"
-    )
-    
-    new_idx = options_list.index(selected_option)
-    if new_idx != st.session_state.sched_idx:
-        st.session_state.sched_idx = new_idx
-        st.rerun()
-
-    active_sched = schedules[st.session_state.sched_idx]
-# =============================================================================================================================
-# =============================================================================================================================
-# =============================================================================================================================
-
-# --- 1. VISUAL VIEW SUBHEADING & TABLE ---
-    st.subheader("A. Visual View")
-    
-    active_hours = set()
-    for section in active_sched:
-        for b in section["blocks"]:
-            active_hours.add(b["start_time"])
-
-    # Table background set to black, grid lines set to subtle dark gray (#333333)
-    html_grid = "<table dir='rtl' style='width:100%; text-align:center; border-collapse: collapse; font-family: \"Tajawal\", sans-serif; background-color: #000000; color: #ffffff; border: 1px solid #333333;'>"
-    
-    # First row (Header) is dark gray (#212121) with white text and dark gray borders
-    html_grid += "<tr style='background-color: #212121; color: #ffffff;'>"
-    html_grid += "<th style='border: 1px solid #333333; padding: 8px; color: #ffffff;'>الوقت</th><th style='border: 1px solid #333333; padding: 8px; color: #ffffff;'>الأحد</th><th style='border: 1px solid #333333; padding: 8px; color: #ffffff;'>الاثنين</th><th style='border: 1px solid #333333; padding: 8px; color: #ffffff;'>الثلاثاء</th><th style='border: 1px solid #333333; padding: 8px; color: #ffffff;'>الأربعاء</th><th style='border: 1px solid #333333; padding: 8px; color: #ffffff;'>الخميس</th></tr>"
-
-    col_map_html = {1: 1, 2: 2, 3: 3, 4: 4, 5: 5}
-
-    sorted_active_hours = sorted(list(active_hours))
-
-    for hour in sorted_active_hours:
-        html_grid += "<tr style='background-color: #000000; border: 1px solid #333333;'>"
-        
-        # First column (Time column) is dark gray (#212121) with white text
-        html_grid += f"<td style='background-color: #212121; color: #ffffff; border: 1px solid #333333; padding: 8px;'><b>{hour}:00</b></td>"
-
-        row_cells = [""] * 5
-        row_cell_meta = [{} for _ in range(5)]
-
-        for section in active_sched:
-            for b in section["blocks"]:
-                if b["start_time"] == hour:
-                    c_idx = col_map_html.get(b["day"])
-                    if c_idx:
-                        code_val = section.get('code', '')
-                        sec_id = section.get('id', '')
-                        raw_hall = str(section.get('hall', '')).replace("ش", "").replace("SHR", "").strip()
+                arraysTime = time.split("@n");
+                if(time != ""){
+                    for( i=0 ; i <arraysTime.length ;i++){
+                        element = element + "<tr>";
                         
-                        details_display = f"<br><small style='color: #ffffff;'>(شـ {sec_id} - قــ {raw_hall})</small>" if raw_hall else f"<br><small style='color: #ffffff;'>(شـ {sec_id})</small>"
-                        row_cells[c_idx - 1] = f"<b style='color: #ffffff;'>{code_val}</b>{details_display}"
-                        row_cell_meta[c_idx - 1] = {"day": b["day"], "hour": hour}
-
-        for idx, c in enumerate(row_cells):
-            day_num = idx + 1 # 1: Sunday, 2: Monday, etc.
-            
-            # Special slot for Monday (2) at 10 AM (10) set to exact hex #220306
-            if not c and day_num == 2 and hour == 10:
-                cell_bg = "#220306"
-                cell_style = f"border: 1px solid #333333; padding: 10px; background-color: {cell_bg}; color: #ffffff;"
-                html_grid += f"<td style='{cell_style}'></td>"
-            elif c:
-                cell_bg = "#000000"
-                html_grid += f"<td style='border: 1px solid #333333; padding: 10px; background-color: {cell_bg}; color: #ffffff;'>{c}</td>"
-            else:
-                # Empty cell with crossed lines pattern matching your dark color palette
-                crossed_lines_bg = (
-                    "background-color: #000000; "
-                    "background-image: linear-gradient(45deg, #16261a 25%, transparent 25%), "
-                    "linear-gradient(-45deg, #16261a 25%, transparent 25%), "
-                    "linear-gradient(45deg, transparent 75%, #16261a 75%), "
-                    "linear-gradient(-45deg, transparent 75%, #16261a 75%); "
-                    "background-size: 16px 16px; "
-                    "background-position: 0 0, 0 8px, 8px -8px, -8px 0px;"
-                )
-                html_grid += f"<td style='border: 1px solid #333333; padding: 10px; {crossed_lines_bg} color: #888888;'></td>"
-
-        html_grid += "</tr>"
-
-    html_grid += "</table>"
-    st.markdown(html_grid, unsafe_allow_html=True)
-    
-    # --- 2. EXCEL VIEW SUBHEADING & TABLE ---
-    st.subheader("B. Excel View")
-
-    excel_rows_html = ""
-    for s in active_sched:
-        status_val = s.get('status', 'مفتوحة')
-        teacher_val = s.get('teacher', '')
-        venue_val = s.get('venue', '')
-        hall_val = str(s.get('hall', '')).replace('ش', '').replace('SHR', '').strip()
-        id_val = s.get('id', '')
-        name_val = s.get('name', '')
-        code_val = s.get('code', '')
-
-        excel_rows_html += "<tr>"
-        # Standard black background for columns 1 to 5
-        excel_rows_html += f'<td style="background-color: #000000; color: #ffffff; border: 1px solid #333333;">{status_val}</td>'
-        excel_rows_html += f'<td style="background-color: #000000; color: #ffffff; border: 1px solid #333333;">{teacher_val}</td>'
-        excel_rows_html += f'<td style="background-color: #000000; color: #ffffff; border: 1px solid #333333;">{venue_val}</td>'
-        excel_rows_html += f'<td style="background-color: #000000; color: #ffffff; border: 1px solid #333333;">{hall_val}</td>'
-        excel_rows_html += f'<td style="background-color: #000000; color: #ffffff; border: 1px solid #333333;">{id_val}</td>'
-        # Highlighted dark gray (#212121) for المقرر and رمز المقرر
-        excel_rows_html += f'<td style="background-color: #212121; color: #ffffff; border: 1px solid #333333;">{name_val}</td>'
-        excel_rows_html += f'<td style="background-color: #212121; color: #ffffff; border: 1px solid #333333;">{code_val}</td>'
-        excel_rows_html += "</tr>"
-
-    excel_table_html = f"""
-    <style>
-        .custom-excel-table {{
-            width: 100% !important;
-            border-collapse: collapse !important;
-            font-family: 'Tajawal', sans-serif !important;
-            font-size: 14px !important;
-            background-color: #000000 !important;
-            color: #ffffff !important;
-            border: 1px solid #333333 !important;
-        }}
-        .custom-excel-table th, .custom-excel-table td {{
-            border: 1px solid #333333 !important;
-            padding: 12px 10px !important;
-            text-align: center !important;
-            vertical-align: middle !important;
-            border-radius: 0px !important;
-            color: #ffffff !important;
-        }}
-        .custom-excel-table th {{
-            background-color: #212121 !important;
-            color: #ffffff !important;
-        }}
-    </style>
-    <div style="width: 100%; overflow-x: auto; margin-bottom: 20px;">
-        <table dir="ltr" class="custom-excel-table">
-            <thead>
-                <tr>
-                    <th>الحالة</th>
-                    <th>المحاضر</th>
-                    <th>الوقت</th>
-                    <th>رقم القاعة</th>
-                    <th>رقم الشعبة</th>
-                    <th style="background-color: #212121; color: #ffffff; border: 1px solid #333333;">المقرر</th>
-                    <th style="background-color: #212121; color: #ffffff; border: 1px solid #333333;">رمز المقرر</th>
-                </tr>
-            </thead>
-            <tbody>
-                {excel_rows_html}
-            </tbody>
-        </table>
+                        arraysRoms = arraysTime[i].split("@r");
+                        arraysDay = arraysRoms[0].split("@t"); 
+                        element = element + "<td align='center' width='40' class='fontTextSmall'><NOBR>" + arraysDay[0] + "<//NOBR><//td>";
+                        element = element + "<td align='center' width='140' class='fontTextSmall'><NOBR>&nbsp;" + arraysDay[1] + "<//NOBR><//td>";
+                        
+                        if(arraysRoms.length == 1)
+                          arraysRoms[1] = "";  
+                        element = element + "<td dir='LTR' align='center' width='110' class='fontTextSmall'><NOBR>&nbsp;" + arraysRoms[1] + "<//NOBR><//td>";
+                        element = element + "<//tr>";
+                    }
+                }
+                else{
+                    element = element + "<tr>";
+                    element = element + '<td align="center" colspan="3" class="ERR_MSG_SMALL">بالإتفاق<//td>';
+                    element = element + "<//tr>";
+                }
+                element = element + "<//table>";
+                return element;
+          }
+       
+      </script>
+<form action="/iu/ui/student/offeredCourses/index/offeredCoursesIndex.faces" enctype="application/x-www-form-urlencoded" id="myForm" method="post" name="myForm">
+<input name="myForm" type="hidden" value="myForm"/>
+<div align="right" class="row">
+<div class="header_title">
+   المقررات المطروحة وفق الخطة
     </div>
-    """
-
-    st.markdown(excel_table_html, unsafe_allow_html=True)
-
-# =============================================================================================================================
-# =============================================================================================================================    
-# =============================================================================================================================    
+</div>
+<div class="tip_Table" id="tableDiv"><table border="0" cellpadding="0" cellspacing="0" width="100%"><tbody><tr> <td></td></tr></tbody></table></div>
+<div class="tip_Ar" id="divsData" style="width: 50%;">
+<table align="center" border="0" cellpadding="0" cellspacing="0" width="100%">
+<tbody><tr>
+<td width="100%">
+<table align="center" border="0" cellpadding="0" cellspacing="0" width="100%">
+<tbody><tr>
+<td height="62" valign="top">
+<table align="center" border="0" cellpadding="0" cellspacing="0" width="100%">
+<tbody><tr>
+<td height="62" width="13"><img height="62" src="/iu/images/toolTipMBoxes/part2Ar.gif" width="13"/></td>
+<td class="toolTipMBoxesPart3Ar" style="background-image: url('/iu/images/toolTipMBoxes/part3Ar.gif')" valign="top">
+<table align="center" border="0" cellpadding="0" cellspacing="0" width="100%">
+<tbody><tr>
+<td align="left" valign="top">
+                                                             <a href="" onclick="javascript:closeToolTip(event);return false;"><img align="bottom" border="0" src="/iu/images/closing.gif"/></a>
+</td>
+</tr>
+<tr><td height="10"></td></tr>
+<tr>
+<td align="center" class="toolTipText">
+                                                            اوقات الشعبة
+                                                        </td>
+</tr>
+</tbody></table>
+</td>
+<td height="62" width="35"><img height="62" src="/iu/images/toolTipMBoxes/part1Ar.gif" width="35"/></td>
+</tr>
+<tr>
+<td class="toolTipMBoxesPart7Ar" height="48" width="13"><img height="100" src="/iu/images/toolTipMBoxes/part7Ar.gif" width="13"/></td>
+<td bgcolor="White">
+<table align="center" border="0" cellpadding="0" cellspacing="0" width="100%">
+<tbody><tr>
+<td class="toolTipText2" width="95%"><div id="sectionDiv"></div></td>
+<td width="5%"></td>
+</tr>
+<tr><td height="15"></td></tr>
+<tr>
+<td class="toolTipText" width="90%">
+                                                            فترة الإختبار :  <label class="toolTipText2" id="examPeriodDiv"></label>
+</td>
+<td width="10%"></td>
+</tr>
+<tr><td height="10"></td></tr>
+<tr>
+<td class="toolTipText" width="90%">
+                                                                المحاضر :  <label class="toolTipText2" id="instructorDiv"></label>
+</td>
+<td width="10%"></td>
+</tr>
+</tbody></table>
+</td>
+<td class="toolTipMBoxesPart4Ar" height="48" width="35"><img height="100" src="/iu/images/toolTipMBoxes/part4Ar.gif" width="35"/></td>
+</tr>
+<tr>
+<td height="16" width="13"><img height="16" src="/iu/images/toolTipMBoxes/part6Ar.gif" width="13"/></td>
+<td class="toolTipMBoxesPart8Ar" height="16"><img height="16" src="/iu/images/toolTipMBoxes/part8Ar.gif" style="width: 100%;"/></td>
+<td height="16" width="35"><img height="16" src="/iu/images/toolTipMBoxes/part5Ar.gif" width="35"/></td>
+</tr>
+</tbody></table>
+</td>
+</tr>
+</tbody></table>
+</td>
+</tr>
+</tbody></table>
+</div>
+<table align="center" border="0" cellpadding="0" cellspacing="0" style="word-break: keep-all;" width="100%">
+<tbody><tr>
+<td align="center">
+<table align="center" border="0" cellpadding="0" cellspacing="0" style="word-break: keep-all;" width="98%">
+<tbody><tr>
+<td width="265">
+<span class="fontText">مقر التسجيل</span> : 
+                                <span class="fontTextMain">الرئيسي</span>
+</td>
+</tr>
+</tbody></table>
+</td>
+</tr>
+<tr><td height="20"></td></tr>
+<tr align="right">
+<td><span class="fontTextRed">* لا تظهر المقررات التي لها متطلب سابق ولم يجتزهُ الطالب</span></td>
+</tr>
+<tr>
+<td align="center" width="100%">
+<table style="width: 100%;">
+<tbody><tr>
+<td>
+<table border="1" cellpadding="0" cellspacing="0" class="rowFlow" id="myForm:offeredCoursesTable" width="100%">
+<thead>
+<tr>
+<th class="HEADING" scope="col">
+</th>
+<th class="HEADING" scope="col">
+</th>
+<th class="HEADING" scope="col">
+</th>
+<th class="HEADING" scope="col">
+</th>
+<th class="HEADING" scope="col">
+</th>
+<th class="HEADING" scope="col">
+</th>
+<th class="HEADING" scope="col"></th>
+</tr>
+</thead>
+<tbody>
+<tr class="ROW1">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">193</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'0');return false;">التفاصيل<input id="myForm:offeredCoursesTable:0:instructor" name="myForm:offeredCoursesTable:0:instructor" type="hidden" value="عبدالملك محمد خليل القاري"/><input id="myForm:offeredCoursesTable:0:section" name="myForm:offeredCoursesTable:0:section" type="hidden" value=" 5 @t 10:00 ص - 10:50 ص @r 102"/><input id="myForm:offeredCoursesTable:0:examPeriod" name="myForm:offeredCoursesTable:0:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">194</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'1');return false;">التفاصيل<input id="myForm:offeredCoursesTable:1:instructor" name="myForm:offeredCoursesTable:1:instructor" type="hidden" value="عبدالملك محمد خليل القاري"/><input id="myForm:offeredCoursesTable:1:section" name="myForm:offeredCoursesTable:1:section" type="hidden" value=" 5 @t 08:00 ص - 08:50 ص @r 104"/><input id="myForm:offeredCoursesTable:1:examPeriod" name="myForm:offeredCoursesTable:1:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">195</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'2');return false;">التفاصيل<input id="myForm:offeredCoursesTable:2:instructor" name="myForm:offeredCoursesTable:2:instructor" type="hidden" value="عادل ابراهيم محمد رفاعي"/><input id="myForm:offeredCoursesTable:2:section" name="myForm:offeredCoursesTable:2:section" type="hidden" value=" 5 @t 01:00 م - 01:50 م @r 222"/><input id="myForm:offeredCoursesTable:2:examPeriod" name="myForm:offeredCoursesTable:2:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">397</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'3');return false;">التفاصيل<input id="myForm:offeredCoursesTable:3:instructor" name="myForm:offeredCoursesTable:3:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:3:section" name="myForm:offeredCoursesTable:3:section" type="hidden" value=" 5 @t 01:00 م - 01:50 م @r 121"/><input id="myForm:offeredCoursesTable:3:examPeriod" name="myForm:offeredCoursesTable:3:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">398</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'4');return false;">التفاصيل<input id="myForm:offeredCoursesTable:4:instructor" name="myForm:offeredCoursesTable:4:instructor" type="hidden" value="عبدالرزاق محمد كامل محمد الياس الحافظ"/><input id="myForm:offeredCoursesTable:4:section" name="myForm:offeredCoursesTable:4:section" type="hidden" value=" 2 @t 05:00 م - 05:50 م @r 419"/><input id="myForm:offeredCoursesTable:4:examPeriod" name="myForm:offeredCoursesTable:4:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">399</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'5');return false;">التفاصيل<input id="myForm:offeredCoursesTable:5:instructor" name="myForm:offeredCoursesTable:5:instructor" type="hidden" value="مامادي كراتوما محمد دوكوري"/><input id="myForm:offeredCoursesTable:5:section" name="myForm:offeredCoursesTable:5:section" type="hidden" value=" 3 @t 01:00 م - 01:50 م @r 120"/><input id="myForm:offeredCoursesTable:5:examPeriod" name="myForm:offeredCoursesTable:5:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">400</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'6');return false;">التفاصيل<input id="myForm:offeredCoursesTable:6:instructor" name="myForm:offeredCoursesTable:6:instructor" type="hidden" value="علوي عبدالرحيم مصلح الردادي"/><input id="myForm:offeredCoursesTable:6:section" name="myForm:offeredCoursesTable:6:section" type="hidden" value=" 2 @t 05:00 م - 05:50 م @r 423"/><input id="myForm:offeredCoursesTable:6:examPeriod" name="myForm:offeredCoursesTable:6:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">401</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'7');return false;">التفاصيل<input id="myForm:offeredCoursesTable:7:instructor" name="myForm:offeredCoursesTable:7:instructor" type="hidden" value="اسلام فايز عبد النبى عبد العال"/><input id="myForm:offeredCoursesTable:7:section" name="myForm:offeredCoursesTable:7:section" type="hidden" value=" 1 @t 01:00 م - 01:50 م @r 121"/><input id="myForm:offeredCoursesTable:7:examPeriod" name="myForm:offeredCoursesTable:7:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">402</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'8');return false;">التفاصيل<input id="myForm:offeredCoursesTable:8:instructor" name="myForm:offeredCoursesTable:8:instructor" type="hidden" value="مامادي كراتوما محمد دوكوري"/><input id="myForm:offeredCoursesTable:8:section" name="myForm:offeredCoursesTable:8:section" type="hidden" value=" 1 @t 05:00 م - 05:50 م @r 424"/><input id="myForm:offeredCoursesTable:8:examPeriod" name="myForm:offeredCoursesTable:8:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">403</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'9');return false;">التفاصيل<input id="myForm:offeredCoursesTable:9:instructor" name="myForm:offeredCoursesTable:9:instructor" type="hidden" value="احمد عبدالله درويش سليماني"/><input id="myForm:offeredCoursesTable:9:section" name="myForm:offeredCoursesTable:9:section" type="hidden" value=" 2 @t 11:00 ص - 11:50 ص @r 425"/><input id="myForm:offeredCoursesTable:9:examPeriod" name="myForm:offeredCoursesTable:9:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">404</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'10');return false;">التفاصيل<input id="myForm:offeredCoursesTable:10:instructor" name="myForm:offeredCoursesTable:10:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:10:section" name="myForm:offeredCoursesTable:10:section" type="hidden" value=" 2 @t 11:00 ص - 11:50 ص @r 11"/><input id="myForm:offeredCoursesTable:10:examPeriod" name="myForm:offeredCoursesTable:10:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">405</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'11');return false;">التفاصيل<input id="myForm:offeredCoursesTable:11:instructor" name="myForm:offeredCoursesTable:11:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:11:section" name="myForm:offeredCoursesTable:11:section" type="hidden" value=" 1 @t 01:00 م - 01:50 م @r 108"/><input id="myForm:offeredCoursesTable:11:examPeriod" name="myForm:offeredCoursesTable:11:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">808</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'12');return false;">التفاصيل<input id="myForm:offeredCoursesTable:12:instructor" name="myForm:offeredCoursesTable:12:instructor" type="hidden" value="عادل ابراهيم محمد رفاعي"/><input id="myForm:offeredCoursesTable:12:section" name="myForm:offeredCoursesTable:12:section" type="hidden" value=" 3 @t 12:00 م - 12:50 م @r 212"/><input id="myForm:offeredCoursesTable:12:examPeriod" name="myForm:offeredCoursesTable:12:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">809</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'13');return false;">التفاصيل<input id="myForm:offeredCoursesTable:13:instructor" name="myForm:offeredCoursesTable:13:instructor" type="hidden" value="عبدالعزيز باتل بتال الرشيدي"/><input id="myForm:offeredCoursesTable:13:section" name="myForm:offeredCoursesTable:13:section" type="hidden" value=" 3 @t 05:00 م - 05:50 م @r 212"/><input id="myForm:offeredCoursesTable:13:examPeriod" name="myForm:offeredCoursesTable:13:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">1108</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'14');return false;">التفاصيل<input id="myForm:offeredCoursesTable:14:instructor" name="myForm:offeredCoursesTable:14:instructor" type="hidden" value="عبدالحميد سالم رويجح العلوي الصاعدي"/><input id="myForm:offeredCoursesTable:14:section" name="myForm:offeredCoursesTable:14:section" type="hidden" value=" 3 @t 10:00 ص - 10:50 ص @r 206"/><input id="myForm:offeredCoursesTable:14:examPeriod" name="myForm:offeredCoursesTable:14:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">1109</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'15');return false;">التفاصيل<input id="myForm:offeredCoursesTable:15:instructor" name="myForm:offeredCoursesTable:15:instructor" type="hidden" value="احمد عبدالله عطيه العلي الزهراني"/><input id="myForm:offeredCoursesTable:15:section" name="myForm:offeredCoursesTable:15:section" type="hidden" value=" 3 @t 03:00 م - 03:50 م @r 206"/><input id="myForm:offeredCoursesTable:15:examPeriod" name="myForm:offeredCoursesTable:15:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">1110</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'16');return false;">التفاصيل<input id="myForm:offeredCoursesTable:16:instructor" name="myForm:offeredCoursesTable:16:instructor" type="hidden" value="عادل فضل احمد السيد"/><input id="myForm:offeredCoursesTable:16:section" name="myForm:offeredCoursesTable:16:section" type="hidden" value=" 3 @t 12:00 م - 12:50 م @r 208"/><input id="myForm:offeredCoursesTable:16:examPeriod" name="myForm:offeredCoursesTable:16:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">1111</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'17');return false;">التفاصيل<input id="myForm:offeredCoursesTable:17:instructor" name="myForm:offeredCoursesTable:17:instructor" type="hidden" value="احمد عبدالله عطيه العلي الزهراني"/><input id="myForm:offeredCoursesTable:17:section" name="myForm:offeredCoursesTable:17:section" type="hidden" value=" 3 @t 05:00 م - 05:50 م @r 208"/><input id="myForm:offeredCoursesTable:17:examPeriod" name="myForm:offeredCoursesTable:17:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">1112</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'18');return false;">التفاصيل<input id="myForm:offeredCoursesTable:18:instructor" name="myForm:offeredCoursesTable:18:instructor" type="hidden" value="اسلام فايز عبد النبى عبد العال"/><input id="myForm:offeredCoursesTable:18:section" name="myForm:offeredCoursesTable:18:section" type="hidden" value=" 1 @t 12:00 م - 12:50 م @r 210"/><input id="myForm:offeredCoursesTable:18:examPeriod" name="myForm:offeredCoursesTable:18:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">1113</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'19');return false;">التفاصيل<input id="myForm:offeredCoursesTable:19:instructor" name="myForm:offeredCoursesTable:19:instructor" type="hidden" value="عبد الرحمني آدم محمد محمد"/><input id="myForm:offeredCoursesTable:19:section" name="myForm:offeredCoursesTable:19:section" type="hidden" value=" 1 @t 05:00 م - 05:50 م @r 210"/><input id="myForm:offeredCoursesTable:19:examPeriod" name="myForm:offeredCoursesTable:19:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">1176</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'20');return false;">التفاصيل<input id="myForm:offeredCoursesTable:20:instructor" name="myForm:offeredCoursesTable:20:instructor" type="hidden" value="عادل فضل احمد السيد"/><input id="myForm:offeredCoursesTable:20:section" name="myForm:offeredCoursesTable:20:section" type="hidden" value=" 3 @t 11:00 ص - 11:50 ص @r 124"/><input id="myForm:offeredCoursesTable:20:examPeriod" name="myForm:offeredCoursesTable:20:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">1177</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'21');return false;">التفاصيل<input id="myForm:offeredCoursesTable:21:instructor" name="myForm:offeredCoursesTable:21:instructor" type="hidden" value="عبدالعزيز باتل بتال الرشيدي"/><input id="myForm:offeredCoursesTable:21:section" name="myForm:offeredCoursesTable:21:section" type="hidden" value=" 3 @t 04:00 م - 04:50 م @r 124"/><input id="myForm:offeredCoursesTable:21:examPeriod" name="myForm:offeredCoursesTable:21:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">1178</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'22');return false;">التفاصيل<input id="myForm:offeredCoursesTable:22:instructor" name="myForm:offeredCoursesTable:22:instructor" type="hidden" value="عبدالملك محمد خليل القاري"/><input id="myForm:offeredCoursesTable:22:section" name="myForm:offeredCoursesTable:22:section" type="hidden" value=" 3 @t 09:00 ص - 09:50 ص @r 125"/><input id="myForm:offeredCoursesTable:22:examPeriod" name="myForm:offeredCoursesTable:22:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">1179</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'23');return false;">التفاصيل<input id="myForm:offeredCoursesTable:23:instructor" name="myForm:offeredCoursesTable:23:instructor" type="hidden" value="عبدالعزيز باتل بتال الرشيدي"/><input id="myForm:offeredCoursesTable:23:section" name="myForm:offeredCoursesTable:23:section" type="hidden" value=" 3 @t 02:00 م - 02:50 م @r 125"/><input id="myForm:offeredCoursesTable:23:examPeriod" name="myForm:offeredCoursesTable:23:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">1230</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'24');return false;">التفاصيل<input id="myForm:offeredCoursesTable:24:instructor" name="myForm:offeredCoursesTable:24:instructor" type="hidden" value="عبدالملك محمد خليل القاري"/><input id="myForm:offeredCoursesTable:24:section" name="myForm:offeredCoursesTable:24:section" type="hidden" value=" 4 @t 12:00 م - 12:50 م @r 232"/><input id="myForm:offeredCoursesTable:24:examPeriod" name="myForm:offeredCoursesTable:24:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">1359</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'25');return false;">التفاصيل<input id="myForm:offeredCoursesTable:25:instructor" name="myForm:offeredCoursesTable:25:instructor" type="hidden" value="مامادي كراتوما محمد دوكوري"/><input id="myForm:offeredCoursesTable:25:section" name="myForm:offeredCoursesTable:25:section" type="hidden" value=" 5 @t 04:00 م - 04:50 م @r 303"/><input id="myForm:offeredCoursesTable:25:examPeriod" name="myForm:offeredCoursesTable:25:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">6417</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'26');return false;">التفاصيل<input id="myForm:offeredCoursesTable:26:instructor" name="myForm:offeredCoursesTable:26:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:26:section" name="myForm:offeredCoursesTable:26:section" type="hidden" value=""/><input id="myForm:offeredCoursesTable:26:examPeriod" name="myForm:offeredCoursesTable:26:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">6418</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'27');return false;">التفاصيل<input id="myForm:offeredCoursesTable:27:instructor" name="myForm:offeredCoursesTable:27:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:27:section" name="myForm:offeredCoursesTable:27:section" type="hidden" value=""/><input id="myForm:offeredCoursesTable:27:examPeriod" name="myForm:offeredCoursesTable:27:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7131</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'28');return false;">التفاصيل<input id="myForm:offeredCoursesTable:28:instructor" name="myForm:offeredCoursesTable:28:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:28:section" name="myForm:offeredCoursesTable:28:section" type="hidden" value=" 5 @t 05:00 م - 05:50 م @r 221"/><input id="myForm:offeredCoursesTable:28:examPeriod" name="myForm:offeredCoursesTable:28:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7132</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'29');return false;">التفاصيل<input id="myForm:offeredCoursesTable:29:instructor" name="myForm:offeredCoursesTable:29:instructor" type="hidden" value="علوي عبدالرحيم مصلح الردادي"/><input id="myForm:offeredCoursesTable:29:section" name="myForm:offeredCoursesTable:29:section" type="hidden" value=" 5 @t 01:00 م - 01:50 م @r 123"/><input id="myForm:offeredCoursesTable:29:examPeriod" name="myForm:offeredCoursesTable:29:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7133</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'30');return false;">التفاصيل<input id="myForm:offeredCoursesTable:30:instructor" name="myForm:offeredCoursesTable:30:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:30:section" name="myForm:offeredCoursesTable:30:section" type="hidden" value=" 3 @t 01:00 م - 01:50 م @r 123"/><input id="myForm:offeredCoursesTable:30:examPeriod" name="myForm:offeredCoursesTable:30:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7134</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'31');return false;">التفاصيل<input id="myForm:offeredCoursesTable:31:instructor" name="myForm:offeredCoursesTable:31:instructor" type="hidden" value="مامادي كراتوما محمد دوكوري"/><input id="myForm:offeredCoursesTable:31:section" name="myForm:offeredCoursesTable:31:section" type="hidden" value=" 2 @t 05:00 م - 05:50 م @r 09"/><input id="myForm:offeredCoursesTable:31:examPeriod" name="myForm:offeredCoursesTable:31:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7135</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'32');return false;">التفاصيل<input id="myForm:offeredCoursesTable:32:instructor" name="myForm:offeredCoursesTable:32:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:32:section" name="myForm:offeredCoursesTable:32:section" type="hidden" value=" 2 @t 05:00 م - 05:50 م @r 10"/><input id="myForm:offeredCoursesTable:32:examPeriod" name="myForm:offeredCoursesTable:32:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7136</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'33');return false;">التفاصيل<input id="myForm:offeredCoursesTable:33:instructor" name="myForm:offeredCoursesTable:33:instructor" type="hidden" value="اسلام فايز عبد النبى عبد العال"/><input id="myForm:offeredCoursesTable:33:section" name="myForm:offeredCoursesTable:33:section" type="hidden" value=" 1 @t 05:00 م - 05:50 م @r 09"/><input id="myForm:offeredCoursesTable:33:examPeriod" name="myForm:offeredCoursesTable:33:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7137</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'34');return false;">التفاصيل<input id="myForm:offeredCoursesTable:34:instructor" name="myForm:offeredCoursesTable:34:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:34:section" name="myForm:offeredCoursesTable:34:section" type="hidden" value=" 1 @t 01:00 م - 01:50 م @r 124"/><input id="myForm:offeredCoursesTable:34:examPeriod" name="myForm:offeredCoursesTable:34:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7138</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'35');return false;">التفاصيل<input id="myForm:offeredCoursesTable:35:instructor" name="myForm:offeredCoursesTable:35:instructor" type="hidden" value="عبدالرزاق محمد كامل محمد الياس الحافظ"/><input id="myForm:offeredCoursesTable:35:section" name="myForm:offeredCoursesTable:35:section" type="hidden" value=" 2 @t 11:00 ص - 11:50 ص @r 12"/><input id="myForm:offeredCoursesTable:35:examPeriod" name="myForm:offeredCoursesTable:35:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7139</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'36');return false;">التفاصيل<input id="myForm:offeredCoursesTable:36:instructor" name="myForm:offeredCoursesTable:36:instructor" type="hidden" value="عبدالرحمن سعد عائض الجهني"/><input id="myForm:offeredCoursesTable:36:section" name="myForm:offeredCoursesTable:36:section" type="hidden" value=" 2 @t 11:00 ص - 11:50 ص @r 103"/><input id="myForm:offeredCoursesTable:36:examPeriod" name="myForm:offeredCoursesTable:36:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7140</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'37');return false;">التفاصيل<input id="myForm:offeredCoursesTable:37:instructor" name="myForm:offeredCoursesTable:37:instructor" type="hidden" value="عبدالله عطاالله عتيق الله الحسيني الحربي"/><input id="myForm:offeredCoursesTable:37:section" name="myForm:offeredCoursesTable:37:section" type="hidden" value=" 5 @t 08:00 ص - 08:50 ص @r 123"/><input id="myForm:offeredCoursesTable:37:examPeriod" name="myForm:offeredCoursesTable:37:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7141</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'38');return false;">التفاصيل<input id="myForm:offeredCoursesTable:38:instructor" name="myForm:offeredCoursesTable:38:instructor" type="hidden" value="علوي عبدالرحيم مصلح الردادي"/><input id="myForm:offeredCoursesTable:38:section" name="myForm:offeredCoursesTable:38:section" type="hidden" value=" 3 @t 12:00 م - 12:50 م @r 114"/><input id="myForm:offeredCoursesTable:38:examPeriod" name="myForm:offeredCoursesTable:38:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7142</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'39');return false;">التفاصيل<input id="myForm:offeredCoursesTable:39:instructor" name="myForm:offeredCoursesTable:39:instructor" type="hidden" value="محمد سعيد علي آل عطيه الغامدي"/><input id="myForm:offeredCoursesTable:39:section" name="myForm:offeredCoursesTable:39:section" type="hidden" value=" 3 @t 05:00 م - 05:50 م @r 114"/><input id="myForm:offeredCoursesTable:39:examPeriod" name="myForm:offeredCoursesTable:39:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7143</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'40');return false;">التفاصيل<input id="myForm:offeredCoursesTable:40:instructor" name="myForm:offeredCoursesTable:40:instructor" type="hidden" value="علوي عبدالرحيم مصلح الردادي"/><input id="myForm:offeredCoursesTable:40:section" name="myForm:offeredCoursesTable:40:section" type="hidden" value=" 3 @t 03:00 م - 03:50 م @r 306"/><input id="myForm:offeredCoursesTable:40:examPeriod" name="myForm:offeredCoursesTable:40:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7144</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'41');return false;">التفاصيل<input id="myForm:offeredCoursesTable:41:instructor" name="myForm:offeredCoursesTable:41:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:41:section" name="myForm:offeredCoursesTable:41:section" type="hidden" value=" 3 @t 10:00 ص - 10:50 ص @r 322"/><input id="myForm:offeredCoursesTable:41:examPeriod" name="myForm:offeredCoursesTable:41:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7145</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'42');return false;">التفاصيل<input id="myForm:offeredCoursesTable:42:instructor" name="myForm:offeredCoursesTable:42:instructor" type="hidden" value="عبدالله عبدالعزيز عبدالله العوفي"/><input id="myForm:offeredCoursesTable:42:section" name="myForm:offeredCoursesTable:42:section" type="hidden" value=" 4 @t 12:00 م - 12:50 م @r 318"/><input id="myForm:offeredCoursesTable:42:examPeriod" name="myForm:offeredCoursesTable:42:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7146</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'43');return false;">التفاصيل<input id="myForm:offeredCoursesTable:43:instructor" name="myForm:offeredCoursesTable:43:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:43:section" name="myForm:offeredCoursesTable:43:section" type="hidden" value=" 1 @t 12:00 م - 12:50 م @r 320"/><input id="myForm:offeredCoursesTable:43:examPeriod" name="myForm:offeredCoursesTable:43:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7147</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'44');return false;">التفاصيل<input id="myForm:offeredCoursesTable:44:instructor" name="myForm:offeredCoursesTable:44:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:44:section" name="myForm:offeredCoursesTable:44:section" type="hidden" value=" 1 @t 05:00 م - 05:50 م @r 204"/><input id="myForm:offeredCoursesTable:44:examPeriod" name="myForm:offeredCoursesTable:44:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7148</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'45');return false;">التفاصيل<input id="myForm:offeredCoursesTable:45:instructor" name="myForm:offeredCoursesTable:45:instructor" type="hidden" value="احمد عوض رجاء العوفي"/><input id="myForm:offeredCoursesTable:45:section" name="myForm:offeredCoursesTable:45:section" type="hidden" value=" 4 @t 12:00 م - 12:50 م @r 230"/><input id="myForm:offeredCoursesTable:45:examPeriod" name="myForm:offeredCoursesTable:45:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7149</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'46');return false;">التفاصيل<input id="myForm:offeredCoursesTable:46:instructor" name="myForm:offeredCoursesTable:46:instructor" type="hidden" value="عبدالحميد سالم رويجح العلوي الصاعدي"/><input id="myForm:offeredCoursesTable:46:section" name="myForm:offeredCoursesTable:46:section" type="hidden" value=" 3 @t 11:00 ص - 11:50 ص @r 231/أ"/><input id="myForm:offeredCoursesTable:46:examPeriod" name="myForm:offeredCoursesTable:46:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7150</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'47');return false;">التفاصيل<input id="myForm:offeredCoursesTable:47:instructor" name="myForm:offeredCoursesTable:47:instructor" type="hidden" value="علوي عبدالرحيم مصلح الردادي"/><input id="myForm:offeredCoursesTable:47:section" name="myForm:offeredCoursesTable:47:section" type="hidden" value=" 3 @t 02:00 م - 02:50 م @r 231/أ"/><input id="myForm:offeredCoursesTable:47:examPeriod" name="myForm:offeredCoursesTable:47:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7151</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'48');return false;">التفاصيل<input id="myForm:offeredCoursesTable:48:instructor" name="myForm:offeredCoursesTable:48:instructor" type="hidden" value="محمد سعيد علي آل عطيه الغامدي"/><input id="myForm:offeredCoursesTable:48:section" name="myForm:offeredCoursesTable:48:section" type="hidden" value=" 3 @t 04:00 م - 04:50 م @r 231/أ"/><input id="myForm:offeredCoursesTable:48:examPeriod" name="myForm:offeredCoursesTable:48:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قرأ 3006</td>
+<td data-th="                                    
+                                ">القرآن الكريم 6</td>
+<td data-th="                                    
+                                ">7152</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'49');return false;">التفاصيل<input id="myForm:offeredCoursesTable:49:instructor" name="myForm:offeredCoursesTable:49:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:49:section" name="myForm:offeredCoursesTable:49:section" type="hidden" value=" 3 @t 04:00 م - 04:50 م @r 311"/><input id="myForm:offeredCoursesTable:49:examPeriod" name="myForm:offeredCoursesTable:49:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3305</td>
+<td data-th="                                    
+                                ">فقه الأطعمة والأيمان والنذور</td>
+<td data-th="                                    
+                                ">185</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'50');return false;">التفاصيل<input id="myForm:offeredCoursesTable:50:instructor" name="myForm:offeredCoursesTable:50:instructor" type="hidden" value="عبدالرحمن محمد محمد آل سعيد"/><input id="myForm:offeredCoursesTable:50:section" name="myForm:offeredCoursesTable:50:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r 102 @n  3 @t 09:00 ص - 09:50 ص @r 102"/><input id="myForm:offeredCoursesTable:50:examPeriod" name="myForm:offeredCoursesTable:50:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3305</td>
+<td data-th="                                    
+                                ">فقه الأطعمة والأيمان والنذور</td>
+<td data-th="                                    
+                                ">186</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'51');return false;">التفاصيل<input id="myForm:offeredCoursesTable:51:instructor" name="myForm:offeredCoursesTable:51:instructor" type="hidden" value="عبدالله محمد عبدالله اباالخيل"/><input id="myForm:offeredCoursesTable:51:section" name="myForm:offeredCoursesTable:51:section" type="hidden" value=" 3 @t 01:00 م - 01:50 م @r 221 @n  3 @t 02:00 م - 02:50 م @r 221"/><input id="myForm:offeredCoursesTable:51:examPeriod" name="myForm:offeredCoursesTable:51:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3305</td>
+<td data-th="                                    
+                                ">فقه الأطعمة والأيمان والنذور</td>
+<td data-th="                                    
+                                ">187</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'52');return false;">التفاصيل<input id="myForm:offeredCoursesTable:52:instructor" name="myForm:offeredCoursesTable:52:instructor" type="hidden" value="عبدالرحمن محمد محمد آل سعيد"/><input id="myForm:offeredCoursesTable:52:section" name="myForm:offeredCoursesTable:52:section" type="hidden" value=" 3 @t 10:00 ص - 10:50 ص @r 104 @n  3 @t 11:00 ص - 11:50 ص @r 104"/><input id="myForm:offeredCoursesTable:52:examPeriod" name="myForm:offeredCoursesTable:52:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3305</td>
+<td data-th="                                    
+                                ">فقه الأطعمة والأيمان والنذور</td>
+<td data-th="                                    
+                                ">188</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'53');return false;">التفاصيل<input id="myForm:offeredCoursesTable:53:instructor" name="myForm:offeredCoursesTable:53:instructor" type="hidden" value="عبدالله محمد عبدالله اباالخيل"/><input id="myForm:offeredCoursesTable:53:section" name="myForm:offeredCoursesTable:53:section" type="hidden" value=" 5 @t 04:00 م - 04:50 م @r 222 @n  5 @t 05:00 م - 05:50 م @r 222"/><input id="myForm:offeredCoursesTable:53:examPeriod" name="myForm:offeredCoursesTable:53:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3305</td>
+<td data-th="                                    
+                                ">فقه الأطعمة والأيمان والنذور</td>
+<td data-th="                                    
+                                ">325</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'54');return false;">التفاصيل<input id="myForm:offeredCoursesTable:54:instructor" name="myForm:offeredCoursesTable:54:instructor" type="hidden" value="نبيل صلاح ناجي الردادي"/><input id="myForm:offeredCoursesTable:54:section" name="myForm:offeredCoursesTable:54:section" type="hidden" value=" 4 @t 08:00 ص - 08:50 ص @r 419 @n  4 @t 09:00 ص - 09:50 ص @r 419"/><input id="myForm:offeredCoursesTable:54:examPeriod" name="myForm:offeredCoursesTable:54:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3305</td>
+<td data-th="                                    
+                                ">فقه الأطعمة والأيمان والنذور</td>
+<td data-th="                                    
+                                ">326</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'55');return false;">التفاصيل<input id="myForm:offeredCoursesTable:55:instructor" name="myForm:offeredCoursesTable:55:instructor" type="hidden" value="عبدالله محمد عبدالله اباالخيل"/><input id="myForm:offeredCoursesTable:55:section" name="myForm:offeredCoursesTable:55:section" type="hidden" value=" 4 @t 01:00 م - 01:50 م @r 419 @n  4 @t 02:00 م - 02:50 م @r 419"/><input id="myForm:offeredCoursesTable:55:examPeriod" name="myForm:offeredCoursesTable:55:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3305</td>
+<td data-th="                                    
+                                ">فقه الأطعمة والأيمان والنذور</td>
+<td data-th="                                    
+                                ">327</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'56');return false;">التفاصيل<input id="myForm:offeredCoursesTable:56:instructor" name="myForm:offeredCoursesTable:56:instructor" type="hidden" value="عبدالرحمن محمد محمد آل سعيد"/><input id="myForm:offeredCoursesTable:56:section" name="myForm:offeredCoursesTable:56:section" type="hidden" value=" 4 @t 10:00 ص - 10:50 ص @r 423 @n  4 @t 11:00 ص - 11:50 ص @r 423"/><input id="myForm:offeredCoursesTable:56:examPeriod" name="myForm:offeredCoursesTable:56:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3305</td>
+<td data-th="                                    
+                                ">فقه الأطعمة والأيمان والنذور</td>
+<td data-th="                                    
+                                ">328</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'57');return false;">التفاصيل<input id="myForm:offeredCoursesTable:57:instructor" name="myForm:offeredCoursesTable:57:instructor" type="hidden" value="عبدالله محمد عبدالله اباالخيل"/><input id="myForm:offeredCoursesTable:57:section" name="myForm:offeredCoursesTable:57:section" type="hidden" value=" 4 @t 03:00 م - 03:50 م @r 423 @n  4 @t 04:00 م - 04:50 م @r 423"/><input id="myForm:offeredCoursesTable:57:examPeriod" name="myForm:offeredCoursesTable:57:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3305</td>
+<td data-th="                                    
+                                ">فقه الأطعمة والأيمان والنذور</td>
+<td data-th="                                    
+                                ">329</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'58');return false;">التفاصيل<input id="myForm:offeredCoursesTable:58:instructor" name="myForm:offeredCoursesTable:58:instructor" type="hidden" value="خليف مبطي حمدان السهلي"/><input id="myForm:offeredCoursesTable:58:section" name="myForm:offeredCoursesTable:58:section" type="hidden" value=" 2 @t 08:00 ص - 08:50 ص @r 424 @n  2 @t 09:00 ص - 09:50 ص @r 424"/><input id="myForm:offeredCoursesTable:58:examPeriod" name="myForm:offeredCoursesTable:58:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3305</td>
+<td data-th="                                    
+                                ">فقه الأطعمة والأيمان والنذور</td>
+<td data-th="                                    
+                                ">330</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'59');return false;">التفاصيل<input id="myForm:offeredCoursesTable:59:instructor" name="myForm:offeredCoursesTable:59:instructor" type="hidden" value="خليف مبطي حمدان السهلي"/><input id="myForm:offeredCoursesTable:59:section" name="myForm:offeredCoursesTable:59:section" type="hidden" value=" 2 @t 01:00 م - 01:50 م @r 424 @n  2 @t 02:00 م - 02:50 م @r 424"/><input id="myForm:offeredCoursesTable:59:examPeriod" name="myForm:offeredCoursesTable:59:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3305</td>
+<td data-th="                                    
+                                ">فقه الأطعمة والأيمان والنذور</td>
+<td data-th="                                    
+                                ">331</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'60');return false;">التفاصيل<input id="myForm:offeredCoursesTable:60:instructor" name="myForm:offeredCoursesTable:60:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:60:section" name="myForm:offeredCoursesTable:60:section" type="hidden" value=" 4 @t 01:00 م - 01:50 م @r 118 @n  4 @t 02:00 م - 02:50 م @r 118"/><input id="myForm:offeredCoursesTable:60:examPeriod" name="myForm:offeredCoursesTable:60:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3305</td>
+<td data-th="                                    
+                                ">فقه الأطعمة والأيمان والنذور</td>
+<td data-th="                                    
+                                ">332</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'61');return false;">التفاصيل<input id="myForm:offeredCoursesTable:61:instructor" name="myForm:offeredCoursesTable:61:instructor" type="hidden" value="عبدالله محمد عبدالله اباالخيل"/><input id="myForm:offeredCoursesTable:61:section" name="myForm:offeredCoursesTable:61:section" type="hidden" value=" 5 @t 08:00 ص - 08:50 ص @r 12 @n  5 @t 09:00 ص - 09:50 ص @r 12"/><input id="myForm:offeredCoursesTable:61:examPeriod" name="myForm:offeredCoursesTable:61:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3305</td>
+<td data-th="                                    
+                                ">فقه الأطعمة والأيمان والنذور</td>
+<td data-th="                                    
+                                ">333</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'62');return false;">التفاصيل<input id="myForm:offeredCoursesTable:62:instructor" name="myForm:offeredCoursesTable:62:instructor" type="hidden" value="عبدالله محمد عبدالله اباالخيل"/><input id="myForm:offeredCoursesTable:62:section" name="myForm:offeredCoursesTable:62:section" type="hidden" value=" 5 @t 10:00 ص - 10:50 ص @r 13 @n  5 @t 11:00 ص - 11:50 ص @r 13"/><input id="myForm:offeredCoursesTable:62:examPeriod" name="myForm:offeredCoursesTable:62:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3306</td>
+<td data-th="                                    
+                                ">الفرائض 2</td>
+<td data-th="                                    
+                                ">189</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'63');return false;">التفاصيل<input id="myForm:offeredCoursesTable:63:instructor" name="myForm:offeredCoursesTable:63:instructor" type="hidden" value="عبدالرحمن سعيد مهدي القرني"/><input id="myForm:offeredCoursesTable:63:section" name="myForm:offeredCoursesTable:63:section" type="hidden" value=" 5 @t 08:00 ص - 08:50 ص @r 102 @n  5 @t 09:00 ص - 09:50 ص @r 102 @n  4 @t 12:00 م - 12:50 م @r 102"/><input id="myForm:offeredCoursesTable:63:examPeriod" name="myForm:offeredCoursesTable:63:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3306</td>
+<td data-th="                                    
+                                ">الفرائض 2</td>
+<td data-th="                                    
+                                ">190</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'64');return false;">التفاصيل<input id="myForm:offeredCoursesTable:64:instructor" name="myForm:offeredCoursesTable:64:instructor" type="hidden" value="اسماعيل محمد عبدالله الزاحم"/><input id="myForm:offeredCoursesTable:64:section" name="myForm:offeredCoursesTable:64:section" type="hidden" value=" 5 @t 01:00 م - 01:50 م @r 221 @n  5 @t 02:00 م - 02:50 م @r 221 @n  4 @t 05:00 م - 05:50 م @r 221"/><input id="myForm:offeredCoursesTable:64:examPeriod" name="myForm:offeredCoursesTable:64:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3306</td>
+<td data-th="                                    
+                                ">الفرائض 2</td>
+<td data-th="                                    
+                                ">191</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'65');return false;">التفاصيل<input id="myForm:offeredCoursesTable:65:instructor" name="myForm:offeredCoursesTable:65:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:65:section" name="myForm:offeredCoursesTable:65:section" type="hidden" value=" 5 @t 11:00 ص - 11:50 ص @r 104 @n  1 5 @t 12:00 م - 12:50 م @r 104"/><input id="myForm:offeredCoursesTable:65:examPeriod" name="myForm:offeredCoursesTable:65:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3306</td>
+<td data-th="                                    
+                                ">الفرائض 2</td>
+<td data-th="                                    
+                                ">192</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'66');return false;">التفاصيل<input id="myForm:offeredCoursesTable:66:instructor" name="myForm:offeredCoursesTable:66:instructor" type="hidden" value="الحارث الطاهر عبدالسلام حافظ"/><input id="myForm:offeredCoursesTable:66:section" name="myForm:offeredCoursesTable:66:section" type="hidden" value=" 3 @t 03:00 م - 03:50 م @r 222 @n  3 @t 04:00 م - 04:50 م @r 222 @n  1 @t 05:00 م - 05:50 م @r 222"/><input id="myForm:offeredCoursesTable:66:examPeriod" name="myForm:offeredCoursesTable:66:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3306</td>
+<td data-th="                                    
+                                ">الفرائض 2</td>
+<td data-th="                                    
+                                ">334</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'67');return false;">التفاصيل<input id="myForm:offeredCoursesTable:67:instructor" name="myForm:offeredCoursesTable:67:instructor" type="hidden" value="عبدالرحمن سعيد مهدي القرني"/><input id="myForm:offeredCoursesTable:67:section" name="myForm:offeredCoursesTable:67:section" type="hidden" value=" 2 @t 11:00 ص - 11:50 ص @r 419 @n  3 @t 01:00 م - 01:50 م @r 121 @n  3 @t 02:00 م - 02:50 م @r 121"/><input id="myForm:offeredCoursesTable:67:examPeriod" name="myForm:offeredCoursesTable:67:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3306</td>
+<td data-th="                                    
+                                ">الفرائض 2</td>
+<td data-th="                                    
+                                ">335</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'68');return false;">التفاصيل<input id="myForm:offeredCoursesTable:68:instructor" name="myForm:offeredCoursesTable:68:instructor" type="hidden" value="عبدالرحمن سعيد مهدي القرني"/><input id="myForm:offeredCoursesTable:68:section" name="myForm:offeredCoursesTable:68:section" type="hidden" value=" 3 @t 04:00 م - 04:50 م @r 419 @n  3 4 @t 05:00 م - 05:50 م @r 419"/><input id="myForm:offeredCoursesTable:68:examPeriod" name="myForm:offeredCoursesTable:68:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3306</td>
+<td data-th="                                    
+                                ">الفرائض 2</td>
+<td data-th="                                    
+                                ">336</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'69');return false;">التفاصيل<input id="myForm:offeredCoursesTable:69:instructor" name="myForm:offeredCoursesTable:69:instructor" type="hidden" value="اسماعيل محمد عبدالله الزاحم"/><input id="myForm:offeredCoursesTable:69:section" name="myForm:offeredCoursesTable:69:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r 423 @n  2 @t 01:00 م - 01:50 م @r 116 @n  2 @t 02:00 م - 02:50 م @r 116"/><input id="myForm:offeredCoursesTable:69:examPeriod" name="myForm:offeredCoursesTable:69:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3306</td>
+<td data-th="                                    
+                                ">الفرائض 2</td>
+<td data-th="                                    
+                                ">337</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'70');return false;">التفاصيل<input id="myForm:offeredCoursesTable:70:instructor" name="myForm:offeredCoursesTable:70:instructor" type="hidden" value="اسماعيل محمد عبدالله الزاحم"/><input id="myForm:offeredCoursesTable:70:section" name="myForm:offeredCoursesTable:70:section" type="hidden" value=" 3 @t 01:00 م - 01:50 م @r 423 @n  3 @t 02:00 م - 02:50 م @r 423 @n  5 @t 05:00 م - 05:50 م @r 423"/><input id="myForm:offeredCoursesTable:70:examPeriod" name="myForm:offeredCoursesTable:70:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3306</td>
+<td data-th="                                    
+                                ">الفرائض 2</td>
+<td data-th="                                    
+                                ">338</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'71');return false;">التفاصيل<input id="myForm:offeredCoursesTable:71:instructor" name="myForm:offeredCoursesTable:71:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:71:section" name="myForm:offeredCoursesTable:71:section" type="hidden" value=" 2 @t 01:00 م - 01:50 م @r 115 @n  5 @t 01:00 م - 01:50 م @r 119 @n  2 @t 02:00 م - 02:50 م @r 115"/><input id="myForm:offeredCoursesTable:71:examPeriod" name="myForm:offeredCoursesTable:71:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3306</td>
+<td data-th="                                    
+                                ">الفرائض 2</td>
+<td data-th="                                    
+                                ">339</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'72');return false;">التفاصيل<input id="myForm:offeredCoursesTable:72:instructor" name="myForm:offeredCoursesTable:72:instructor" type="hidden" value="عبدالرحمن سعيد مهدي القرني"/><input id="myForm:offeredCoursesTable:72:section" name="myForm:offeredCoursesTable:72:section" type="hidden" value=" 2 @t 04:00 م - 04:50 م @r 424 @n  2 5 @t 05:00 م - 05:50 م @r 424"/><input id="myForm:offeredCoursesTable:72:examPeriod" name="myForm:offeredCoursesTable:72:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3306</td>
+<td data-th="                                    
+                                ">الفرائض 2</td>
+<td data-th="                                    
+                                ">340</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'73');return false;">التفاصيل<input id="myForm:offeredCoursesTable:73:instructor" name="myForm:offeredCoursesTable:73:instructor" type="hidden" value="عبدالرحمن سعيد مهدي القرني"/><input id="myForm:offeredCoursesTable:73:section" name="myForm:offeredCoursesTable:73:section" type="hidden" value=" 2 @t 01:00 م - 01:50 م @r 113 @n  5 @t 01:00 م - 01:50 م @r 118 @n  2 @t 02:00 م - 02:50 م @r 113"/><input id="myForm:offeredCoursesTable:73:examPeriod" name="myForm:offeredCoursesTable:73:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3306</td>
+<td data-th="                                    
+                                ">الفرائض 2</td>
+<td data-th="                                    
+                                ">341</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'74');return false;">التفاصيل<input id="myForm:offeredCoursesTable:74:instructor" name="myForm:offeredCoursesTable:74:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:74:section" name="myForm:offeredCoursesTable:74:section" type="hidden" value=" 5 @t 01:00 م - 01:50 م @r 102 @n  2 @t 01:00 م - 01:50 م @r 316 @n  2 @t 02:00 م - 02:50 م @r 316"/><input id="myForm:offeredCoursesTable:74:examPeriod" name="myForm:offeredCoursesTable:74:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3306</td>
+<td data-th="                                    
+                                ">الفرائض 2</td>
+<td data-th="                                    
+                                ">342</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'75');return false;">التفاصيل<input id="myForm:offeredCoursesTable:75:instructor" name="myForm:offeredCoursesTable:75:instructor" type="hidden" value="الحارث الطاهر عبدالسلام حافظ"/><input id="myForm:offeredCoursesTable:75:section" name="myForm:offeredCoursesTable:75:section" type="hidden" value=" 5 @t 01:00 م - 01:50 م @r 104 @n  3 @t 01:00 م - 01:50 م @r 111 @n  3 @t 02:00 م - 02:50 م @r 111"/><input id="myForm:offeredCoursesTable:75:examPeriod" name="myForm:offeredCoursesTable:75:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">244</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'76');return false;">التفاصيل<input id="myForm:offeredCoursesTable:76:instructor" name="myForm:offeredCoursesTable:76:instructor" type="hidden" value="حمود عوض السهلي"/><input id="myForm:offeredCoursesTable:76:section" name="myForm:offeredCoursesTable:76:section" type="hidden" value=" 1 3 @t 08:00 ص - 08:50 ص @r 106 @n  1 3 @t 09:00 ص - 09:50 ص @r 106"/><input id="myForm:offeredCoursesTable:76:examPeriod" name="myForm:offeredCoursesTable:76:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">245</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'77');return false;">التفاصيل<input id="myForm:offeredCoursesTable:77:instructor" name="myForm:offeredCoursesTable:77:instructor" type="hidden" value="باسل عايف سراج الخالدي"/><input id="myForm:offeredCoursesTable:77:section" name="myForm:offeredCoursesTable:77:section" type="hidden" value=" 1 3 @t 01:00 م - 01:50 م @r 225 @n  1 3 @t 02:00 م - 02:50 م @r 225"/><input id="myForm:offeredCoursesTable:77:examPeriod" name="myForm:offeredCoursesTable:77:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">246</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'78');return false;">التفاصيل<input id="myForm:offeredCoursesTable:78:instructor" name="myForm:offeredCoursesTable:78:instructor" type="hidden" value="حمود عوض السهلي"/><input id="myForm:offeredCoursesTable:78:section" name="myForm:offeredCoursesTable:78:section" type="hidden" value=" 1 3 @t 10:00 ص - 10:50 ص @r 107 @n  1 3 @t 11:00 ص - 11:50 ص @r 107"/><input id="myForm:offeredCoursesTable:78:examPeriod" name="myForm:offeredCoursesTable:78:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">247</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'79');return false;">التفاصيل<input id="myForm:offeredCoursesTable:79:instructor" name="myForm:offeredCoursesTable:79:instructor" type="hidden" value="باسل عايف سراج الخالدي"/><input id="myForm:offeredCoursesTable:79:section" name="myForm:offeredCoursesTable:79:section" type="hidden" value=" 1 3 @t 03:00 م - 03:50 م @r 319 @n  1 3 @t 04:00 م - 04:50 م @r 319"/><input id="myForm:offeredCoursesTable:79:examPeriod" name="myForm:offeredCoursesTable:79:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">248</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'80');return false;">التفاصيل<input id="myForm:offeredCoursesTable:80:instructor" name="myForm:offeredCoursesTable:80:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:80:section" name="myForm:offeredCoursesTable:80:section" type="hidden" value=" 3 5 @t 08:00 ص - 08:50 ص @r 108 @n  3 5 @t 09:00 ص - 09:50 ص @r 108"/><input id="myForm:offeredCoursesTable:80:examPeriod" name="myForm:offeredCoursesTable:80:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">249</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'81');return false;">التفاصيل<input id="myForm:offeredCoursesTable:81:instructor" name="myForm:offeredCoursesTable:81:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:81:section" name="myForm:offeredCoursesTable:81:section" type="hidden" value=" 3 5 @t 01:00 م - 01:50 م @r 324 @n  3 5 @t 02:00 م - 02:50 م @r 324"/><input id="myForm:offeredCoursesTable:81:examPeriod" name="myForm:offeredCoursesTable:81:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">250</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'82');return false;">التفاصيل<input id="myForm:offeredCoursesTable:82:instructor" name="myForm:offeredCoursesTable:82:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:82:section" name="myForm:offeredCoursesTable:82:section" type="hidden" value=" 3 @t 10:00 ص - 10:50 ص @r 109 @n  3 5 @t 11:00 ص - 11:50 ص @r 109 @n  5 @t 12:00 م - 12:50 م @r 109"/><input id="myForm:offeredCoursesTable:82:examPeriod" name="myForm:offeredCoursesTable:82:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">251</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'83');return false;">التفاصيل<input id="myForm:offeredCoursesTable:83:instructor" name="myForm:offeredCoursesTable:83:instructor" type="hidden" value="حمود عوض السهلي"/><input id="myForm:offeredCoursesTable:83:section" name="myForm:offeredCoursesTable:83:section" type="hidden" value=" 2 4 @t 08:00 ص - 08:50 ص @r 110 @n  2 4 @t 09:00 ص - 09:50 ص @r 110"/><input id="myForm:offeredCoursesTable:83:examPeriod" name="myForm:offeredCoursesTable:83:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">252</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'84');return false;">التفاصيل<input id="myForm:offeredCoursesTable:84:instructor" name="myForm:offeredCoursesTable:84:instructor" type="hidden" value="باسل عايف سراج الخالدي"/><input id="myForm:offeredCoursesTable:84:section" name="myForm:offeredCoursesTable:84:section" type="hidden" value=" 4 @t 10:00 ص - 10:50 ص @r 111 @n  4 @t 11:00 ص - 11:50 ص @r 111 @n  2 @t 12:00 م - 12:50 م @r 111 @n  2 @t 01:00 م - 01:50 م @r 111"/><input id="myForm:offeredCoursesTable:84:examPeriod" name="myForm:offeredCoursesTable:84:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">343</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'85');return false;">التفاصيل<input id="myForm:offeredCoursesTable:85:instructor" name="myForm:offeredCoursesTable:85:instructor" type="hidden" value="عادل ملفي مسند العلوي العوفي"/><input id="myForm:offeredCoursesTable:85:section" name="myForm:offeredCoursesTable:85:section" type="hidden" value=" 3 5 @t 08:00 ص - 08:50 ص @r 419 @n  3 5 @t 09:00 ص - 09:50 ص @r 419"/><input id="myForm:offeredCoursesTable:85:examPeriod" name="myForm:offeredCoursesTable:85:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">344</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'86');return false;">التفاصيل<input id="myForm:offeredCoursesTable:86:instructor" name="myForm:offeredCoursesTable:86:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:86:section" name="myForm:offeredCoursesTable:86:section" type="hidden" value=" 3 5 @t 01:00 م - 01:50 م @r 419 @n  3 5 @t 02:00 م - 02:50 م @r 419"/><input id="myForm:offeredCoursesTable:86:examPeriod" name="myForm:offeredCoursesTable:86:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">345</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'87');return false;">التفاصيل<input id="myForm:offeredCoursesTable:87:instructor" name="myForm:offeredCoursesTable:87:instructor" type="hidden" value="عادل ملفي مسند العلوي العوفي"/><input id="myForm:offeredCoursesTable:87:section" name="myForm:offeredCoursesTable:87:section" type="hidden" value=" 3 5 @t 10:00 ص - 10:50 ص @r 423 @n  3 5 @t 11:00 ص - 11:50 ص @r 423"/><input id="myForm:offeredCoursesTable:87:examPeriod" name="myForm:offeredCoursesTable:87:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">346</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'88');return false;">التفاصيل<input id="myForm:offeredCoursesTable:88:instructor" name="myForm:offeredCoursesTable:88:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:88:section" name="myForm:offeredCoursesTable:88:section" type="hidden" value=" 3 5 @t 03:00 م - 03:50 م @r 423 @n  3 5 @t 04:00 م - 04:50 م @r 423"/><input id="myForm:offeredCoursesTable:88:examPeriod" name="myForm:offeredCoursesTable:88:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">347</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'89');return false;">التفاصيل<input id="myForm:offeredCoursesTable:89:instructor" name="myForm:offeredCoursesTable:89:instructor" type="hidden" value="محمد صالح عبدالله المحيسن"/><input id="myForm:offeredCoursesTable:89:section" name="myForm:offeredCoursesTable:89:section" type="hidden" value=" 4 @t 08:00 ص - 08:50 ص @r 424 @n  4 @t 09:00 ص - 09:50 ص @r 424 @n  5 @t 10:00 ص - 10:50 ص @r 424 @n  5 @t 11:00 ص - 11:50 ص @r 424"/><input id="myForm:offeredCoursesTable:89:examPeriod" name="myForm:offeredCoursesTable:89:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">348</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'90');return false;">التفاصيل<input id="myForm:offeredCoursesTable:90:instructor" name="myForm:offeredCoursesTable:90:instructor" type="hidden" value="محمد صالح عبدالله المحيسن"/><input id="myForm:offeredCoursesTable:90:section" name="myForm:offeredCoursesTable:90:section" type="hidden" value=" 4 @t 01:00 م - 01:50 م @r 424 @n  4 @t 02:00 م - 02:50 م @r 424 @n  5 @t 03:00 م - 03:50 م @r 424 @n  5 @t 04:00 م - 04:50 م @r 424"/><input id="myForm:offeredCoursesTable:90:examPeriod" name="myForm:offeredCoursesTable:90:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">349</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'91');return false;">التفاصيل<input id="myForm:offeredCoursesTable:91:instructor" name="myForm:offeredCoursesTable:91:instructor" type="hidden" value="محمد صالح عبدالله المحيسن"/><input id="myForm:offeredCoursesTable:91:section" name="myForm:offeredCoursesTable:91:section" type="hidden" value=" 5 @t 08:00 ص - 08:50 ص @r 425 @n  5 @t 09:00 ص - 09:50 ص @r 425 @n  4 @t 10:00 ص - 10:50 ص @r 425 @n  4 @t 11:00 ص - 11:50 ص @r 425"/><input id="myForm:offeredCoursesTable:91:examPeriod" name="myForm:offeredCoursesTable:91:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">350</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'92');return false;">التفاصيل<input id="myForm:offeredCoursesTable:92:instructor" name="myForm:offeredCoursesTable:92:instructor" type="hidden" value="باسل عايف سراج الخالدي"/><input id="myForm:offeredCoursesTable:92:section" name="myForm:offeredCoursesTable:92:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r 12 @n  1 @t 09:00 ص - 09:50 ص @r 12 @n  3 @t 01:00 م - 01:50 م @r 112 @n  3 @t 02:00 م - 02:50 م @r 112"/><input id="myForm:offeredCoursesTable:92:examPeriod" name="myForm:offeredCoursesTable:92:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3401</td>
+<td data-th="                                    
+                                ">فقه المعاملات 1</td>
+<td data-th="                                    
+                                ">351</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">4</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'93');return false;">التفاصيل<input id="myForm:offeredCoursesTable:93:instructor" name="myForm:offeredCoursesTable:93:instructor" type="hidden" value="باسل عايف سراج الخالدي"/><input id="myForm:offeredCoursesTable:93:section" name="myForm:offeredCoursesTable:93:section" type="hidden" value=" 2 @t 08:00 ص - 08:50 ص @r 13 @n  2 @t 09:00 ص - 09:50 ص @r 13 @n  1 @t 10:00 ص - 10:50 ص @r 13 @n  1 @t 11:00 ص - 11:50 ص @r 13"/><input id="myForm:offeredCoursesTable:93:examPeriod" name="myForm:offeredCoursesTable:93:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">280</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'94');return false;">التفاصيل<input id="myForm:offeredCoursesTable:94:instructor" name="myForm:offeredCoursesTable:94:instructor" type="hidden" value="ياسر عبدالعزيز محمد الصهيل"/><input id="myForm:offeredCoursesTable:94:section" name="myForm:offeredCoursesTable:94:section" type="hidden" value=" 4 @t 08:00 ص - 08:50 ص @r 106 @n  4 @t 09:00 ص - 09:50 ص @r 106"/><input id="myForm:offeredCoursesTable:94:examPeriod" name="myForm:offeredCoursesTable:94:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">281</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'95');return false;">التفاصيل<input id="myForm:offeredCoursesTable:95:instructor" name="myForm:offeredCoursesTable:95:instructor" type="hidden" value="ابراهيم احمد محمود الشنقيطي"/><input id="myForm:offeredCoursesTable:95:section" name="myForm:offeredCoursesTable:95:section" type="hidden" value=" 4 @t 01:00 م - 01:50 م @r 225 @n  4 @t 02:00 م - 02:50 م @r 225"/><input id="myForm:offeredCoursesTable:95:examPeriod" name="myForm:offeredCoursesTable:95:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">282</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'96');return false;">التفاصيل<input id="myForm:offeredCoursesTable:96:instructor" name="myForm:offeredCoursesTable:96:instructor" type="hidden" value="ياسر عبدالعزيز محمد الصهيل"/><input id="myForm:offeredCoursesTable:96:section" name="myForm:offeredCoursesTable:96:section" type="hidden" value=" 4 @t 11:00 ص - 11:50 ص @r 107 @n  4 @t 12:00 م - 12:50 م @r 107"/><input id="myForm:offeredCoursesTable:96:examPeriod" name="myForm:offeredCoursesTable:96:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">283</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'97');return false;">التفاصيل<input id="myForm:offeredCoursesTable:97:instructor" name="myForm:offeredCoursesTable:97:instructor" type="hidden" value="عبدالحميد يوسف عباس علي"/><input id="myForm:offeredCoursesTable:97:section" name="myForm:offeredCoursesTable:97:section" type="hidden" value=" 4 @t 04:00 م - 04:50 م @r 319 @n  4 @t 05:00 م - 05:50 م @r 319"/><input id="myForm:offeredCoursesTable:97:examPeriod" name="myForm:offeredCoursesTable:97:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">284</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'98');return false;">التفاصيل<input id="myForm:offeredCoursesTable:98:instructor" name="myForm:offeredCoursesTable:98:instructor" type="hidden" value="عامر ابراهيم ابراهيم التركي"/><input id="myForm:offeredCoursesTable:98:section" name="myForm:offeredCoursesTable:98:section" type="hidden" value=" 2 @t 08:00 ص - 08:50 ص @r 108 @n  2 @t 09:00 ص - 09:50 ص @r 108"/><input id="myForm:offeredCoursesTable:98:examPeriod" name="myForm:offeredCoursesTable:98:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">285</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'99');return false;">التفاصيل<input id="myForm:offeredCoursesTable:99:instructor" name="myForm:offeredCoursesTable:99:instructor" type="hidden" value="آدم سالم علي الجدعاني"/><input id="myForm:offeredCoursesTable:99:section" name="myForm:offeredCoursesTable:99:section" type="hidden" value=" 2 @t 01:00 م - 01:50 م @r 324 @n  2 @t 02:00 م - 02:50 م @r 324"/><input id="myForm:offeredCoursesTable:99:examPeriod" name="myForm:offeredCoursesTable:99:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">286</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'100');return false;">التفاصيل<input id="myForm:offeredCoursesTable:100:instructor" name="myForm:offeredCoursesTable:100:instructor" type="hidden" value="عامر ابراهيم ابراهيم التركي"/><input id="myForm:offeredCoursesTable:100:section" name="myForm:offeredCoursesTable:100:section" type="hidden" value=" 2 @t 11:00 ص - 11:50 ص @r 109 @n  2 @t 12:00 م - 12:50 م @r 109"/><input id="myForm:offeredCoursesTable:100:examPeriod" name="myForm:offeredCoursesTable:100:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">287</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'101');return false;">التفاصيل<input id="myForm:offeredCoursesTable:101:instructor" name="myForm:offeredCoursesTable:101:instructor" type="hidden" value="ياسر عبدالعزيز محمد الصهيل"/><input id="myForm:offeredCoursesTable:101:section" name="myForm:offeredCoursesTable:101:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r 110 @n  3 @t 09:00 ص - 09:50 ص @r 110"/><input id="myForm:offeredCoursesTable:101:examPeriod" name="myForm:offeredCoursesTable:101:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">288</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'102');return false;">التفاصيل<input id="myForm:offeredCoursesTable:102:instructor" name="myForm:offeredCoursesTable:102:instructor" type="hidden" value="ياسر عبدالعزيز محمد الصهيل"/><input id="myForm:offeredCoursesTable:102:section" name="myForm:offeredCoursesTable:102:section" type="hidden" value=" 3 @t 11:00 ص - 11:50 ص @r 111 @n  3 @t 12:00 م - 12:50 م @r 111"/><input id="myForm:offeredCoursesTable:102:examPeriod" name="myForm:offeredCoursesTable:102:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">352</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'103');return false;">التفاصيل<input id="myForm:offeredCoursesTable:103:instructor" name="myForm:offeredCoursesTable:103:instructor" type="hidden" value="ياسر عبدالعزيز محمد الصهيل"/><input id="myForm:offeredCoursesTable:103:section" name="myForm:offeredCoursesTable:103:section" type="hidden" value=" 5 @t 10:00 ص - 10:50 ص @r 419 @n  5 @t 11:00 ص - 11:50 ص @r 419"/><input id="myForm:offeredCoursesTable:103:examPeriod" name="myForm:offeredCoursesTable:103:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">353</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'104');return false;">التفاصيل<input id="myForm:offeredCoursesTable:104:instructor" name="myForm:offeredCoursesTable:104:instructor" type="hidden" value="ابراهيم احمد محمود الشنقيطي"/><input id="myForm:offeredCoursesTable:104:section" name="myForm:offeredCoursesTable:104:section" type="hidden" value=" 5 @t 03:00 م - 03:50 م @r 419 @n  5 @t 04:00 م - 04:50 م @r 419"/><input id="myForm:offeredCoursesTable:104:examPeriod" name="myForm:offeredCoursesTable:104:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">354</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'105');return false;">التفاصيل<input id="myForm:offeredCoursesTable:105:instructor" name="myForm:offeredCoursesTable:105:instructor" type="hidden" value="ياسر عبدالعزيز محمد الصهيل"/><input id="myForm:offeredCoursesTable:105:section" name="myForm:offeredCoursesTable:105:section" type="hidden" value=" 5 @t 08:00 ص - 08:50 ص @r 423 @n  5 @t 09:00 ص - 09:50 ص @r 423"/><input id="myForm:offeredCoursesTable:105:examPeriod" name="myForm:offeredCoursesTable:105:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">355</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'106');return false;">التفاصيل<input id="myForm:offeredCoursesTable:106:instructor" name="myForm:offeredCoursesTable:106:instructor" type="hidden" value="ابراهيم احمد محمود الشنقيطي"/><input id="myForm:offeredCoursesTable:106:section" name="myForm:offeredCoursesTable:106:section" type="hidden" value=" 5 @t 01:00 م - 01:50 م @r 423 @n  5 @t 02:00 م - 02:50 م @r 423"/><input id="myForm:offeredCoursesTable:106:examPeriod" name="myForm:offeredCoursesTable:106:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">356</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'107');return false;">التفاصيل<input id="myForm:offeredCoursesTable:107:instructor" name="myForm:offeredCoursesTable:107:instructor" type="hidden" value="عامر ابراهيم ابراهيم التركي"/><input id="myForm:offeredCoursesTable:107:section" name="myForm:offeredCoursesTable:107:section" type="hidden" value=" 1 @t 10:00 ص - 10:50 ص @r 424 @n  1 @t 11:00 ص - 11:50 ص @r 424"/><input id="myForm:offeredCoursesTable:107:examPeriod" name="myForm:offeredCoursesTable:107:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">357</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'108');return false;">التفاصيل<input id="myForm:offeredCoursesTable:108:instructor" name="myForm:offeredCoursesTable:108:instructor" type="hidden" value="سلمان رضي صبيان السهلي"/><input id="myForm:offeredCoursesTable:108:section" name="myForm:offeredCoursesTable:108:section" type="hidden" value=" 1 @t 03:00 م - 03:50 م @r 424 @n  1 @t 04:00 م - 04:50 م @r 424"/><input id="myForm:offeredCoursesTable:108:examPeriod" name="myForm:offeredCoursesTable:108:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">358</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'109');return false;">التفاصيل<input id="myForm:offeredCoursesTable:109:instructor" name="myForm:offeredCoursesTable:109:instructor" type="hidden" value="عامر ابراهيم ابراهيم التركي"/><input id="myForm:offeredCoursesTable:109:section" name="myForm:offeredCoursesTable:109:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r 425 @n  1 @t 09:00 ص - 09:50 ص @r 425"/><input id="myForm:offeredCoursesTable:109:examPeriod" name="myForm:offeredCoursesTable:109:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">359</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'110');return false;">التفاصيل<input id="myForm:offeredCoursesTable:110:instructor" name="myForm:offeredCoursesTable:110:instructor" type="hidden" value="عبده عبدالله حسن داود"/><input id="myForm:offeredCoursesTable:110:section" name="myForm:offeredCoursesTable:110:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r 12 @n  3 @t 09:00 ص - 09:50 ص @r 12"/><input id="myForm:offeredCoursesTable:110:examPeriod" name="myForm:offeredCoursesTable:110:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3001</td>
+<td data-th="                                    
+                                ">فقه القضاء</td>
+<td data-th="                                    
+                                ">360</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'111');return false;">التفاصيل<input id="myForm:offeredCoursesTable:111:instructor" name="myForm:offeredCoursesTable:111:instructor" type="hidden" value="ابراهيم احمد محمود الشنقيطي"/><input id="myForm:offeredCoursesTable:111:section" name="myForm:offeredCoursesTable:111:section" type="hidden" value=" 3 @t 10:00 ص - 10:50 ص @r 13 @n  3 @t 11:00 ص - 11:50 ص @r 13"/><input id="myForm:offeredCoursesTable:111:examPeriod" name="myForm:offeredCoursesTable:111:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3023</td>
+<td data-th="                                    
+                                ">العقود التجارية وعمليات البنوك</td>
+<td data-th="                                    
+                                ">379</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'112');return false;">التفاصيل<input id="myForm:offeredCoursesTable:112:instructor" name="myForm:offeredCoursesTable:112:instructor" type="hidden" value="أسعد عبدالحميد ابراهيم محمد"/><input id="myForm:offeredCoursesTable:112:section" name="myForm:offeredCoursesTable:112:section" type="hidden" value=" 2 @t 08:00 ص - 08:50 ص @r 419"/><input id="myForm:offeredCoursesTable:112:examPeriod" name="myForm:offeredCoursesTable:112:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3023</td>
+<td data-th="                                    
+                                ">العقود التجارية وعمليات البنوك</td>
+<td data-th="                                    
+                                ">380</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'113');return false;">التفاصيل<input id="myForm:offeredCoursesTable:113:instructor" name="myForm:offeredCoursesTable:113:instructor" type="hidden" value="ضيف الله خالد شنيف الصبحي"/><input id="myForm:offeredCoursesTable:113:section" name="myForm:offeredCoursesTable:113:section" type="hidden" value=" 2 @t 01:00 م - 01:50 م @r 419"/><input id="myForm:offeredCoursesTable:113:examPeriod" name="myForm:offeredCoursesTable:113:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3023</td>
+<td data-th="                                    
+                                ">العقود التجارية وعمليات البنوك</td>
+<td data-th="                                    
+                                ">381</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'114');return false;">التفاصيل<input id="myForm:offeredCoursesTable:114:instructor" name="myForm:offeredCoursesTable:114:instructor" type="hidden" value="أسعد عبدالحميد ابراهيم محمد"/><input id="myForm:offeredCoursesTable:114:section" name="myForm:offeredCoursesTable:114:section" type="hidden" value=" 2 @t 11:00 ص - 11:50 ص @r 423"/><input id="myForm:offeredCoursesTable:114:examPeriod" name="myForm:offeredCoursesTable:114:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3023</td>
+<td data-th="                                    
+                                ">العقود التجارية وعمليات البنوك</td>
+<td data-th="                                    
+                                ">382</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'115');return false;">التفاصيل<input id="myForm:offeredCoursesTable:115:instructor" name="myForm:offeredCoursesTable:115:instructor" type="hidden" value="ضيف الله خالد شنيف الصبحي"/><input id="myForm:offeredCoursesTable:115:section" name="myForm:offeredCoursesTable:115:section" type="hidden" value=" 2 @t 03:00 م - 03:50 م @r 423"/><input id="myForm:offeredCoursesTable:115:examPeriod" name="myForm:offeredCoursesTable:115:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3023</td>
+<td data-th="                                    
+                                ">العقود التجارية وعمليات البنوك</td>
+<td data-th="                                    
+                                ">383</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'116');return false;">التفاصيل<input id="myForm:offeredCoursesTable:116:instructor" name="myForm:offeredCoursesTable:116:instructor" type="hidden" value="عبدالوهاب أحمد محمود الشنقيطي"/><input id="myForm:offeredCoursesTable:116:section" name="myForm:offeredCoursesTable:116:section" type="hidden" value=" 4 @t 11:00 ص - 11:50 ص @r 424"/><input id="myForm:offeredCoursesTable:116:examPeriod" name="myForm:offeredCoursesTable:116:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3023</td>
+<td data-th="                                    
+                                ">العقود التجارية وعمليات البنوك</td>
+<td data-th="                                    
+                                ">384</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'117');return false;">التفاصيل<input id="myForm:offeredCoursesTable:117:instructor" name="myForm:offeredCoursesTable:117:instructor" type="hidden" value="عبدالوهاب أحمد محمود الشنقيطي"/><input id="myForm:offeredCoursesTable:117:section" name="myForm:offeredCoursesTable:117:section" type="hidden" value=" 4 @t 04:00 م - 04:50 م @r 424"/><input id="myForm:offeredCoursesTable:117:examPeriod" name="myForm:offeredCoursesTable:117:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3023</td>
+<td data-th="                                    
+                                ">العقود التجارية وعمليات البنوك</td>
+<td data-th="                                    
+                                ">385</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'118');return false;">التفاصيل<input id="myForm:offeredCoursesTable:118:instructor" name="myForm:offeredCoursesTable:118:instructor" type="hidden" value="عبدالوهاب أحمد محمود الشنقيطي"/><input id="myForm:offeredCoursesTable:118:section" name="myForm:offeredCoursesTable:118:section" type="hidden" value=" 4 @t 08:00 ص - 08:50 ص @r 425"/><input id="myForm:offeredCoursesTable:118:examPeriod" name="myForm:offeredCoursesTable:118:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3023</td>
+<td data-th="                                    
+                                ">العقود التجارية وعمليات البنوك</td>
+<td data-th="                                    
+                                ">386</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'119');return false;">التفاصيل<input id="myForm:offeredCoursesTable:119:instructor" name="myForm:offeredCoursesTable:119:instructor" type="hidden" value="عادل عبدالحميد محمد الفجال"/><input id="myForm:offeredCoursesTable:119:section" name="myForm:offeredCoursesTable:119:section" type="hidden" value=" 1 @t 10:00 ص - 10:50 ص @r 12"/><input id="myForm:offeredCoursesTable:119:examPeriod" name="myForm:offeredCoursesTable:119:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3023</td>
+<td data-th="                                    
+                                ">العقود التجارية وعمليات البنوك</td>
+<td data-th="                                    
+                                ">387</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'120');return false;">التفاصيل<input id="myForm:offeredCoursesTable:120:instructor" name="myForm:offeredCoursesTable:120:instructor" type="hidden" value="عادل عبدالحميد محمد الفجال"/><input id="myForm:offeredCoursesTable:120:section" name="myForm:offeredCoursesTable:120:section" type="hidden" value=" 1 @t 09:00 ص - 09:50 ص @r 13"/><input id="myForm:offeredCoursesTable:120:examPeriod" name="myForm:offeredCoursesTable:120:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3331</td>
+<td data-th="                                    
+                                ">نظام الاثبات</td>
+<td data-th="                                    
+                                ">370</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'121');return false;">التفاصيل<input id="myForm:offeredCoursesTable:121:instructor" name="myForm:offeredCoursesTable:121:instructor" type="hidden" value="ياسر عبدالعزيز محمد الصهيل"/><input id="myForm:offeredCoursesTable:121:section" name="myForm:offeredCoursesTable:121:section" type="hidden" value=" 3 @t 10:00 ص - 10:50 ص @r 419"/><input id="myForm:offeredCoursesTable:121:examPeriod" name="myForm:offeredCoursesTable:121:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3331</td>
+<td data-th="                                    
+                                ">نظام الاثبات</td>
+<td data-th="                                    
+                                ">371</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'122');return false;">التفاصيل<input id="myForm:offeredCoursesTable:122:instructor" name="myForm:offeredCoursesTable:122:instructor" type="hidden" value="ياسر عبدالعزيز محمد الصهيل"/><input id="myForm:offeredCoursesTable:122:section" name="myForm:offeredCoursesTable:122:section" type="hidden" value=" 3 @t 03:00 م - 03:50 م @r 419"/><input id="myForm:offeredCoursesTable:122:examPeriod" name="myForm:offeredCoursesTable:122:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3331</td>
+<td data-th="                                    
+                                ">نظام الاثبات</td>
+<td data-th="                                    
+                                ">372</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'123');return false;">التفاصيل<input id="myForm:offeredCoursesTable:123:instructor" name="myForm:offeredCoursesTable:123:instructor" type="hidden" value="صالح حامد عماش السهلي"/><input id="myForm:offeredCoursesTable:123:section" name="myForm:offeredCoursesTable:123:section" type="hidden" value=" 3 @t 09:00 ص - 09:50 ص @r 423"/><input id="myForm:offeredCoursesTable:123:examPeriod" name="myForm:offeredCoursesTable:123:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3331</td>
+<td data-th="                                    
+                                ">نظام الاثبات</td>
+<td data-th="                                    
+                                ">373</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'124');return false;">التفاصيل<input id="myForm:offeredCoursesTable:124:instructor" name="myForm:offeredCoursesTable:124:instructor" type="hidden" value="سلمان رضي صبيان السهلي"/><input id="myForm:offeredCoursesTable:124:section" name="myForm:offeredCoursesTable:124:section" type="hidden" value=" 3 @t 05:00 م - 05:50 م @r 423"/><input id="myForm:offeredCoursesTable:124:examPeriod" name="myForm:offeredCoursesTable:124:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3331</td>
+<td data-th="                                    
+                                ">نظام الاثبات</td>
+<td data-th="                                    
+                                ">374</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'125');return false;">التفاصيل<input id="myForm:offeredCoursesTable:125:instructor" name="myForm:offeredCoursesTable:125:instructor" type="hidden" value="عبدالحميد يوسف عباس علي"/><input id="myForm:offeredCoursesTable:125:section" name="myForm:offeredCoursesTable:125:section" type="hidden" value=" 2 @t 11:00 ص - 11:50 ص @r 424"/><input id="myForm:offeredCoursesTable:125:examPeriod" name="myForm:offeredCoursesTable:125:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3331</td>
+<td data-th="                                    
+                                ">نظام الاثبات</td>
+<td data-th="                                    
+                                ">375</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'126');return false;">التفاصيل<input id="myForm:offeredCoursesTable:126:instructor" name="myForm:offeredCoursesTable:126:instructor" type="hidden" value="صالح حامد عماش السهلي"/><input id="myForm:offeredCoursesTable:126:section" name="myForm:offeredCoursesTable:126:section" type="hidden" value=" 2 @t 03:00 م - 03:50 م @r 424"/><input id="myForm:offeredCoursesTable:126:examPeriod" name="myForm:offeredCoursesTable:126:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3331</td>
+<td data-th="                                    
+                                ">نظام الاثبات</td>
+<td data-th="                                    
+                                ">376</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'127');return false;">التفاصيل<input id="myForm:offeredCoursesTable:127:instructor" name="myForm:offeredCoursesTable:127:instructor" type="hidden" value="محمد صالح محمد العايد"/><input id="myForm:offeredCoursesTable:127:section" name="myForm:offeredCoursesTable:127:section" type="hidden" value=" 2 @t 09:00 ص - 09:50 ص @r 425"/><input id="myForm:offeredCoursesTable:127:examPeriod" name="myForm:offeredCoursesTable:127:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3331</td>
+<td data-th="                                    
+                                ">نظام الاثبات</td>
+<td data-th="                                    
+                                ">377</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'128');return false;">التفاصيل<input id="myForm:offeredCoursesTable:128:instructor" name="myForm:offeredCoursesTable:128:instructor" type="hidden" value="عبدالله بن سالم عبدالله الخلف"/><input id="myForm:offeredCoursesTable:128:section" name="myForm:offeredCoursesTable:128:section" type="hidden" value=" 3 @t 11:00 ص - 11:50 ص @r 12"/><input id="myForm:offeredCoursesTable:128:examPeriod" name="myForm:offeredCoursesTable:128:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">قضا 3331</td>
+<td data-th="                                    
+                                ">نظام الاثبات</td>
+<td data-th="                                    
+                                ">378</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'129');return false;">التفاصيل<input id="myForm:offeredCoursesTable:129:instructor" name="myForm:offeredCoursesTable:129:instructor" type="hidden" value="صالح حامد عماش السهلي"/><input id="myForm:offeredCoursesTable:129:section" name="myForm:offeredCoursesTable:129:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r 13"/><input id="myForm:offeredCoursesTable:129:examPeriod" name="myForm:offeredCoursesTable:129:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7255</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'130');return false;">التفاصيل<input id="myForm:offeredCoursesTable:130:instructor" name="myForm:offeredCoursesTable:130:instructor" type="hidden" value="إبراهيم مبارك السناني"/><input id="myForm:offeredCoursesTable:130:section" name="myForm:offeredCoursesTable:130:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:130:examPeriod" name="myForm:offeredCoursesTable:130:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7256</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'131');return false;">التفاصيل<input id="myForm:offeredCoursesTable:131:instructor" name="myForm:offeredCoursesTable:131:instructor" type="hidden" value="عبدالرحمن عبدالله محمد الساعدي"/><input id="myForm:offeredCoursesTable:131:section" name="myForm:offeredCoursesTable:131:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:131:examPeriod" name="myForm:offeredCoursesTable:131:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7257</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'132');return false;">التفاصيل<input id="myForm:offeredCoursesTable:132:instructor" name="myForm:offeredCoursesTable:132:instructor" type="hidden" value="احمد محمد عايد الرفاعي الجهني"/><input id="myForm:offeredCoursesTable:132:section" name="myForm:offeredCoursesTable:132:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:132:examPeriod" name="myForm:offeredCoursesTable:132:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7258</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'133');return false;">التفاصيل<input id="myForm:offeredCoursesTable:133:instructor" name="myForm:offeredCoursesTable:133:instructor" type="hidden" value="عبدالله جابر مسلم الجهني"/><input id="myForm:offeredCoursesTable:133:section" name="myForm:offeredCoursesTable:133:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:133:examPeriod" name="myForm:offeredCoursesTable:133:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7259</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'134');return false;">التفاصيل<input id="myForm:offeredCoursesTable:134:instructor" name="myForm:offeredCoursesTable:134:instructor" type="hidden" value="ظاهر فخري عارف الظاهر"/><input id="myForm:offeredCoursesTable:134:section" name="myForm:offeredCoursesTable:134:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:134:examPeriod" name="myForm:offeredCoursesTable:134:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7260</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'135');return false;">التفاصيل<input id="myForm:offeredCoursesTable:135:instructor" name="myForm:offeredCoursesTable:135:instructor" type="hidden" value="محمد سند لافي الشاماني"/><input id="myForm:offeredCoursesTable:135:section" name="myForm:offeredCoursesTable:135:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:135:examPeriod" name="myForm:offeredCoursesTable:135:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7261</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'136');return false;">التفاصيل<input id="myForm:offeredCoursesTable:136:instructor" name="myForm:offeredCoursesTable:136:instructor" type="hidden" value="احمد عائش سعد المزيني"/><input id="myForm:offeredCoursesTable:136:section" name="myForm:offeredCoursesTable:136:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:136:examPeriod" name="myForm:offeredCoursesTable:136:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7262</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'137');return false;">التفاصيل<input id="myForm:offeredCoursesTable:137:instructor" name="myForm:offeredCoursesTable:137:instructor" type="hidden" value="عبداللطيف مرشد سلمان العوفي"/><input id="myForm:offeredCoursesTable:137:section" name="myForm:offeredCoursesTable:137:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:137:examPeriod" name="myForm:offeredCoursesTable:137:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7263</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'138');return false;">التفاصيل<input id="myForm:offeredCoursesTable:138:instructor" name="myForm:offeredCoursesTable:138:instructor" type="hidden" value="محمد عليثه عسير الفزي"/><input id="myForm:offeredCoursesTable:138:section" name="myForm:offeredCoursesTable:138:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:138:examPeriod" name="myForm:offeredCoursesTable:138:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7264</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'139');return false;">التفاصيل<input id="myForm:offeredCoursesTable:139:instructor" name="myForm:offeredCoursesTable:139:instructor" type="hidden" value="احمد سليمان صالح العبيد"/><input id="myForm:offeredCoursesTable:139:section" name="myForm:offeredCoursesTable:139:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:139:examPeriod" name="myForm:offeredCoursesTable:139:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7265</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'140');return false;">التفاصيل<input id="myForm:offeredCoursesTable:140:instructor" name="myForm:offeredCoursesTable:140:instructor" type="hidden" value="عادل عيد عيضه الخديدي"/><input id="myForm:offeredCoursesTable:140:section" name="myForm:offeredCoursesTable:140:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:140:examPeriod" name="myForm:offeredCoursesTable:140:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7266</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'141');return false;">التفاصيل<input id="myForm:offeredCoursesTable:141:instructor" name="myForm:offeredCoursesTable:141:instructor" type="hidden" value="ناصر صنت سلطان السهلي"/><input id="myForm:offeredCoursesTable:141:section" name="myForm:offeredCoursesTable:141:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:141:examPeriod" name="myForm:offeredCoursesTable:141:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7267</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'142');return false;">التفاصيل<input id="myForm:offeredCoursesTable:142:instructor" name="myForm:offeredCoursesTable:142:instructor" type="hidden" value="عبدالرحمن محمد محمد آل سعيد"/><input id="myForm:offeredCoursesTable:142:section" name="myForm:offeredCoursesTable:142:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:142:examPeriod" name="myForm:offeredCoursesTable:142:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7268</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'143');return false;">التفاصيل<input id="myForm:offeredCoursesTable:143:instructor" name="myForm:offeredCoursesTable:143:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:143:section" name="myForm:offeredCoursesTable:143:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:143:examPeriod" name="myForm:offeredCoursesTable:143:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7269</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'144');return false;">التفاصيل<input id="myForm:offeredCoursesTable:144:instructor" name="myForm:offeredCoursesTable:144:instructor" type="hidden" value="عادل ملفي مسند العلوي العوفي"/><input id="myForm:offeredCoursesTable:144:section" name="myForm:offeredCoursesTable:144:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:144:examPeriod" name="myForm:offeredCoursesTable:144:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7270</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'145');return false;">التفاصيل<input id="myForm:offeredCoursesTable:145:instructor" name="myForm:offeredCoursesTable:145:instructor" type="hidden" value="محمد راضي مرزوق السناني"/><input id="myForm:offeredCoursesTable:145:section" name="myForm:offeredCoursesTable:145:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:145:examPeriod" name="myForm:offeredCoursesTable:145:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7271</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'146');return false;">التفاصيل<input id="myForm:offeredCoursesTable:146:instructor" name="myForm:offeredCoursesTable:146:instructor" type="hidden" value="خالد حمدان عوض المحمدي"/><input id="myForm:offeredCoursesTable:146:section" name="myForm:offeredCoursesTable:146:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:146:examPeriod" name="myForm:offeredCoursesTable:146:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7272</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'147');return false;">التفاصيل<input id="myForm:offeredCoursesTable:147:instructor" name="myForm:offeredCoursesTable:147:instructor" type="hidden" value="ابراهيم صالح عبدالرحمن المحيسن"/><input id="myForm:offeredCoursesTable:147:section" name="myForm:offeredCoursesTable:147:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:147:examPeriod" name="myForm:offeredCoursesTable:147:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7273</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'148');return false;">التفاصيل<input id="myForm:offeredCoursesTable:148:instructor" name="myForm:offeredCoursesTable:148:instructor" type="hidden" value="احمد عبدالعزيز عبدالله الفالح"/><input id="myForm:offeredCoursesTable:148:section" name="myForm:offeredCoursesTable:148:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:148:examPeriod" name="myForm:offeredCoursesTable:148:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7274</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'149');return false;">التفاصيل<input id="myForm:offeredCoursesTable:149:instructor" name="myForm:offeredCoursesTable:149:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:149:section" name="myForm:offeredCoursesTable:149:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r  @n  1 @t 09:00 ص - 09:50 ص @r  @n  1 @t 10:00 ص - 10:50 ص @r  @n  1 @t 11:00 ص - 11:50 ص @r  @n  1 @t 01:00 م - 01:50 م @r  @n  1 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:149:examPeriod" name="myForm:offeredCoursesTable:149:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7275</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'150');return false;">التفاصيل<input id="myForm:offeredCoursesTable:150:instructor" name="myForm:offeredCoursesTable:150:instructor" type="hidden" value="عبدالرحمن محمد يوسف عفيفي"/><input id="myForm:offeredCoursesTable:150:section" name="myForm:offeredCoursesTable:150:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r  @n  3 @t 09:00 ص - 09:50 ص @r  @n  3 @t 10:00 ص - 10:50 ص @r  @n  3 @t 11:00 ص - 11:50 ص @r  @n  3 @t 01:00 م - 01:50 م @r  @n  3 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:150:examPeriod" name="myForm:offeredCoursesTable:150:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7276</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'151');return false;">التفاصيل<input id="myForm:offeredCoursesTable:151:instructor" name="myForm:offeredCoursesTable:151:instructor" type="hidden" value="هشام سليمان صالح العبيد"/><input id="myForm:offeredCoursesTable:151:section" name="myForm:offeredCoursesTable:151:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r  @n  3 @t 09:00 ص - 09:50 ص @r  @n  3 @t 10:00 ص - 10:50 ص @r  @n  3 @t 11:00 ص - 11:50 ص @r  @n  3 @t 01:00 م - 01:50 م @r  @n  3 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:151:examPeriod" name="myForm:offeredCoursesTable:151:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7277</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'152');return false;">التفاصيل<input id="myForm:offeredCoursesTable:152:instructor" name="myForm:offeredCoursesTable:152:instructor" type="hidden" value="يوسف عواض هلال العمري"/><input id="myForm:offeredCoursesTable:152:section" name="myForm:offeredCoursesTable:152:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r  @n  3 @t 09:00 ص - 09:50 ص @r  @n  3 @t 10:00 ص - 10:50 ص @r  @n  3 @t 11:00 ص - 11:50 ص @r  @n  3 @t 01:00 م - 01:50 م @r  @n  3 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:152:examPeriod" name="myForm:offeredCoursesTable:152:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7278</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'153');return false;">التفاصيل<input id="myForm:offeredCoursesTable:153:instructor" name="myForm:offeredCoursesTable:153:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:153:section" name="myForm:offeredCoursesTable:153:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r  @n  3 @t 09:00 ص - 09:50 ص @r  @n  3 @t 10:00 ص - 10:50 ص @r  @n  3 @t 11:00 ص - 11:50 ص @r  @n  3 @t 01:00 م - 01:50 م @r  @n  3 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:153:examPeriod" name="myForm:offeredCoursesTable:153:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7279</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'154');return false;">التفاصيل<input id="myForm:offeredCoursesTable:154:instructor" name="myForm:offeredCoursesTable:154:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:154:section" name="myForm:offeredCoursesTable:154:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r  @n  3 @t 09:00 ص - 09:50 ص @r  @n  3 @t 10:00 ص - 10:50 ص @r  @n  3 @t 11:00 ص - 11:50 ص @r  @n  3 @t 01:00 م - 01:50 م @r  @n  3 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:154:examPeriod" name="myForm:offeredCoursesTable:154:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7280</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'155');return false;">التفاصيل<input id="myForm:offeredCoursesTable:155:instructor" name="myForm:offeredCoursesTable:155:instructor" type="hidden" value="ياسر عبدالله معتق الحربي"/><input id="myForm:offeredCoursesTable:155:section" name="myForm:offeredCoursesTable:155:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r  @n  3 @t 09:00 ص - 09:50 ص @r  @n  3 @t 10:00 ص - 10:50 ص @r  @n  3 @t 11:00 ص - 11:50 ص @r  @n  3 @t 01:00 م - 01:50 م @r  @n  3 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:155:examPeriod" name="myForm:offeredCoursesTable:155:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7281</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'156');return false;">التفاصيل<input id="myForm:offeredCoursesTable:156:instructor" name="myForm:offeredCoursesTable:156:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:156:section" name="myForm:offeredCoursesTable:156:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r  @n  3 @t 09:00 ص - 09:50 ص @r  @n  3 @t 10:00 ص - 10:50 ص @r  @n  3 @t 11:00 ص - 11:50 ص @r  @n  3 @t 01:00 م - 01:50 م @r  @n  3 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:156:examPeriod" name="myForm:offeredCoursesTable:156:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7282</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'157');return false;">التفاصيل<input id="myForm:offeredCoursesTable:157:instructor" name="myForm:offeredCoursesTable:157:instructor" type="hidden" value="عبدالمحسن حميد سليم الصاعدي"/><input id="myForm:offeredCoursesTable:157:section" name="myForm:offeredCoursesTable:157:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r  @n  3 @t 09:00 ص - 09:50 ص @r  @n  3 @t 10:00 ص - 10:50 ص @r  @n  3 @t 11:00 ص - 11:50 ص @r  @n  3 @t 01:00 م - 01:50 م @r  @n  3 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:157:examPeriod" name="myForm:offeredCoursesTable:157:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7283</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'158');return false;">التفاصيل<input id="myForm:offeredCoursesTable:158:instructor" name="myForm:offeredCoursesTable:158:instructor" type="hidden" value="علي محمد علي البدراني"/><input id="myForm:offeredCoursesTable:158:section" name="myForm:offeredCoursesTable:158:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r  @n  3 @t 09:00 ص - 09:50 ص @r  @n  3 @t 10:00 ص - 10:50 ص @r  @n  3 @t 11:00 ص - 11:50 ص @r  @n  3 @t 01:00 م - 01:50 م @r  @n  3 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:158:examPeriod" name="myForm:offeredCoursesTable:158:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7284</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'159');return false;">التفاصيل<input id="myForm:offeredCoursesTable:159:instructor" name="myForm:offeredCoursesTable:159:instructor" type="hidden" value="عبدالاله عبدالكريم محمد السبيعي"/><input id="myForm:offeredCoursesTable:159:section" name="myForm:offeredCoursesTable:159:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r  @n  3 @t 09:00 ص - 09:50 ص @r  @n  3 @t 10:00 ص - 10:50 ص @r  @n  3 @t 11:00 ص - 11:50 ص @r  @n  3 @t 01:00 م - 01:50 م @r  @n  3 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:159:examPeriod" name="myForm:offeredCoursesTable:159:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7285</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'160');return false;">التفاصيل<input id="myForm:offeredCoursesTable:160:instructor" name="myForm:offeredCoursesTable:160:instructor" type="hidden" value="موسى عبدالرحمن ابراهيم الربيعان"/><input id="myForm:offeredCoursesTable:160:section" name="myForm:offeredCoursesTable:160:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r  @n  3 @t 09:00 ص - 09:50 ص @r  @n  3 @t 10:00 ص - 10:50 ص @r  @n  3 @t 11:00 ص - 11:50 ص @r  @n  3 @t 01:00 م - 01:50 م @r  @n  3 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:160:examPeriod" name="myForm:offeredCoursesTable:160:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7286</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'161');return false;">التفاصيل<input id="myForm:offeredCoursesTable:161:instructor" name="myForm:offeredCoursesTable:161:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:161:section" name="myForm:offeredCoursesTable:161:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r  @n  3 @t 09:00 ص - 09:50 ص @r  @n  3 @t 10:00 ص - 10:50 ص @r  @n  3 @t 11:00 ص - 11:50 ص @r  @n  3 @t 01:00 م - 01:50 م @r  @n  3 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:161:examPeriod" name="myForm:offeredCoursesTable:161:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7287</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'162');return false;">التفاصيل<input id="myForm:offeredCoursesTable:162:instructor" name="myForm:offeredCoursesTable:162:instructor" type="hidden" value="محمد علي مسعود المحمدي"/><input id="myForm:offeredCoursesTable:162:section" name="myForm:offeredCoursesTable:162:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r  @n  3 @t 09:00 ص - 09:50 ص @r  @n  3 @t 10:00 ص - 10:50 ص @r  @n  3 @t 11:00 ص - 11:50 ص @r  @n  3 @t 01:00 م - 01:50 م @r  @n  3 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:162:examPeriod" name="myForm:offeredCoursesTable:162:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7288</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'163');return false;">التفاصيل<input id="myForm:offeredCoursesTable:163:instructor" name="myForm:offeredCoursesTable:163:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:163:section" name="myForm:offeredCoursesTable:163:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r  @n  3 @t 09:00 ص - 09:50 ص @r  @n  3 @t 10:00 ص - 10:50 ص @r  @n  3 @t 11:00 ص - 11:50 ص @r  @n  3 @t 01:00 م - 01:50 م @r  @n  3 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:163:examPeriod" name="myForm:offeredCoursesTable:163:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7289</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'164');return false;">التفاصيل<input id="myForm:offeredCoursesTable:164:instructor" name="myForm:offeredCoursesTable:164:instructor" type="hidden" value="عمر نواف سعيد المرواني الجهني"/><input id="myForm:offeredCoursesTable:164:section" name="myForm:offeredCoursesTable:164:section" type="hidden" value=" 3 @t 08:00 ص - 08:50 ص @r  @n  3 @t 09:00 ص - 09:50 ص @r  @n  3 @t 10:00 ص - 10:50 ص @r  @n  3 @t 11:00 ص - 11:50 ص @r  @n  3 @t 01:00 م - 01:50 م @r  @n  3 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:164:examPeriod" name="myForm:offeredCoursesTable:164:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7290</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'165');return false;">التفاصيل<input id="myForm:offeredCoursesTable:165:instructor" name="myForm:offeredCoursesTable:165:instructor" type="hidden" value="عبدالرحيم عجيان جمعه السناني"/><input id="myForm:offeredCoursesTable:165:section" name="myForm:offeredCoursesTable:165:section" type="hidden" value=" 4 @t 08:00 ص - 08:50 ص @r  @n  4 @t 09:00 ص - 09:50 ص @r  @n  4 @t 10:00 ص - 10:50 ص @r  @n  4 @t 11:00 ص - 11:50 ص @r  @n  4 @t 01:00 م - 01:50 م @r  @n  4 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:165:examPeriod" name="myForm:offeredCoursesTable:165:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7291</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'166');return false;">التفاصيل<input id="myForm:offeredCoursesTable:166:instructor" name="myForm:offeredCoursesTable:166:instructor" type="hidden" value="محمد عبدالله سعود المرواني الجهني"/><input id="myForm:offeredCoursesTable:166:section" name="myForm:offeredCoursesTable:166:section" type="hidden" value=" 4 @t 08:00 ص - 08:50 ص @r  @n  4 @t 09:00 ص - 09:50 ص @r  @n  4 @t 10:00 ص - 10:50 ص @r  @n  4 @t 11:00 ص - 11:50 ص @r  @n  4 @t 01:00 م - 01:50 م @r  @n  4 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:166:examPeriod" name="myForm:offeredCoursesTable:166:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7292</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'167');return false;">التفاصيل<input id="myForm:offeredCoursesTable:167:instructor" name="myForm:offeredCoursesTable:167:instructor" type="hidden" value="اسماعيل محمد عبدالله الزاحم"/><input id="myForm:offeredCoursesTable:167:section" name="myForm:offeredCoursesTable:167:section" type="hidden" value=" 4 @t 08:00 ص - 08:50 ص @r  @n  4 @t 09:00 ص - 09:50 ص @r  @n  4 @t 10:00 ص - 10:50 ص @r  @n  4 @t 11:00 ص - 11:50 ص @r  @n  4 @t 01:00 م - 01:50 م @r  @n  4 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:167:examPeriod" name="myForm:offeredCoursesTable:167:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7293</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:red">مغلقة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'168');return false;">التفاصيل<input id="myForm:offeredCoursesTable:168:instructor" name="myForm:offeredCoursesTable:168:instructor" type="hidden" value="عوض حميدان نافع العمري"/><input id="myForm:offeredCoursesTable:168:section" name="myForm:offeredCoursesTable:168:section" type="hidden" value=" 4 @t 08:00 ص - 08:50 ص @r  @n  4 @t 09:00 ص - 09:50 ص @r  @n  4 @t 10:00 ص - 10:50 ص @r  @n  4 @t 11:00 ص - 11:50 ص @r  @n  4 @t 01:00 م - 01:50 م @r  @n  4 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:168:examPeriod" name="myForm:offeredCoursesTable:168:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7294</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'169');return false;">التفاصيل<input id="myForm:offeredCoursesTable:169:instructor" name="myForm:offeredCoursesTable:169:instructor" type="hidden" value="عبدالمحسن حميد سليم الصاعدي"/><input id="myForm:offeredCoursesTable:169:section" name="myForm:offeredCoursesTable:169:section" type="hidden" value=" 4 @t 08:00 ص - 08:50 ص @r  @n  4 @t 09:00 ص - 09:50 ص @r  @n  4 @t 10:00 ص - 10:50 ص @r  @n  4 @t 11:00 ص - 11:50 ص @r  @n  4 @t 01:00 م - 01:50 م @r  @n  4 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:169:examPeriod" name="myForm:offeredCoursesTable:169:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7295</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'170');return false;">التفاصيل<input id="myForm:offeredCoursesTable:170:instructor" name="myForm:offeredCoursesTable:170:instructor" type="hidden" value="الحارث الطاهر عبدالسلام حافظ"/><input id="myForm:offeredCoursesTable:170:section" name="myForm:offeredCoursesTable:170:section" type="hidden" value=" 4 @t 08:00 ص - 08:50 ص @r  @n  4 @t 09:00 ص - 09:50 ص @r  @n  4 @t 10:00 ص - 10:50 ص @r  @n  4 @t 11:00 ص - 11:50 ص @r  @n  4 @t 01:00 م - 01:50 م @r  @n  4 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:170:examPeriod" name="myForm:offeredCoursesTable:170:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7296</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'171');return false;">التفاصيل<input id="myForm:offeredCoursesTable:171:instructor" name="myForm:offeredCoursesTable:171:instructor" type="hidden" value="محمد جزاء حامد الفريدي الحربي"/><input id="myForm:offeredCoursesTable:171:section" name="myForm:offeredCoursesTable:171:section" type="hidden" value=" 4 @t 08:00 ص - 08:50 ص @r  @n  4 @t 09:00 ص - 09:50 ص @r  @n  4 @t 10:00 ص - 10:50 ص @r  @n  4 @t 11:00 ص - 11:50 ص @r  @n  4 @t 01:00 م - 01:50 م @r  @n  4 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:171:examPeriod" name="myForm:offeredCoursesTable:171:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7297</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'172');return false;">التفاصيل<input id="myForm:offeredCoursesTable:172:instructor" name="myForm:offeredCoursesTable:172:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:172:section" name="myForm:offeredCoursesTable:172:section" type="hidden" value=" 4 @t 08:00 ص - 08:50 ص @r  @n  4 @t 09:00 ص - 09:50 ص @r  @n  4 @t 10:00 ص - 10:50 ص @r  @n  4 @t 11:00 ص - 11:50 ص @r  @n  4 @t 01:00 م - 01:50 م @r  @n  4 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:172:examPeriod" name="myForm:offeredCoursesTable:172:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7298</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'173');return false;">التفاصيل<input id="myForm:offeredCoursesTable:173:instructor" name="myForm:offeredCoursesTable:173:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:173:section" name="myForm:offeredCoursesTable:173:section" type="hidden" value=" 4 @t 08:00 ص - 08:50 ص @r  @n  4 @t 09:00 ص - 09:50 ص @r  @n  4 @t 10:00 ص - 10:50 ص @r  @n  4 @t 11:00 ص - 11:50 ص @r  @n  4 @t 01:00 م - 01:50 م @r  @n  4 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:173:examPeriod" name="myForm:offeredCoursesTable:173:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">فقه 3327</td>
+<td data-th="                                    
+                                ">التدريب التعاوني</td>
+<td data-th="                                    
+                                ">7299</td>
+<td data-th="                                    
+                                ">عملي</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'174');return false;">التفاصيل<input id="myForm:offeredCoursesTable:174:instructor" name="myForm:offeredCoursesTable:174:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:174:section" name="myForm:offeredCoursesTable:174:section" type="hidden" value=" 4 @t 08:00 ص - 08:50 ص @r  @n  4 @t 09:00 ص - 09:50 ص @r  @n  4 @t 10:00 ص - 10:50 ص @r  @n  4 @t 11:00 ص - 11:50 ص @r  @n  4 @t 01:00 م - 01:50 م @r  @n  4 @t 02:00 م - 02:50 م @r "/><input id="myForm:offeredCoursesTable:174:examPeriod" name="myForm:offeredCoursesTable:174:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">أصل 3310</td>
+<td data-th="                                    
+                                ">دلالات الألفاظ 1</td>
+<td data-th="                                    
+                                ">316</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'175');return false;">التفاصيل<input id="myForm:offeredCoursesTable:175:instructor" name="myForm:offeredCoursesTable:175:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:175:section" name="myForm:offeredCoursesTable:175:section" type="hidden" value=" 2 4 @t 01:00 م - 01:50 م @r 121 @n  2 @t 02:00 م - 02:50 م @r 121"/><input id="myForm:offeredCoursesTable:175:examPeriod" name="myForm:offeredCoursesTable:175:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">أصل 3310</td>
+<td data-th="                                    
+                                ">دلالات الألفاظ 1</td>
+<td data-th="                                    
+                                ">317</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'176');return false;">التفاصيل<input id="myForm:offeredCoursesTable:176:instructor" name="myForm:offeredCoursesTable:176:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:176:section" name="myForm:offeredCoursesTable:176:section" type="hidden" value=" 2 @t 03:00 م - 03:50 م @r 419 @n  2 @t 04:00 م - 04:50 م @r 419 @n  5 @t 05:00 م - 05:50 م @r 419"/><input id="myForm:offeredCoursesTable:176:examPeriod" name="myForm:offeredCoursesTable:176:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">أصل 3310</td>
+<td data-th="                                    
+                                ">دلالات الألفاظ 1</td>
+<td data-th="                                    
+                                ">318</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'177');return false;">التفاصيل<input id="myForm:offeredCoursesTable:177:instructor" name="myForm:offeredCoursesTable:177:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:177:section" name="myForm:offeredCoursesTable:177:section" type="hidden" value=" 2 @t 08:00 ص - 08:50 ص @r 423 @n  2 @t 09:00 ص - 09:50 ص @r 423 @n  5 @t 01:00 م - 01:50 م @r 120"/><input id="myForm:offeredCoursesTable:177:examPeriod" name="myForm:offeredCoursesTable:177:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">أصل 3310</td>
+<td data-th="                                    
+                                ">دلالات الألفاظ 1</td>
+<td data-th="                                    
+                                ">319</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'178');return false;">التفاصيل<input id="myForm:offeredCoursesTable:178:instructor" name="myForm:offeredCoursesTable:178:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:178:section" name="myForm:offeredCoursesTable:178:section" type="hidden" value=" 2 @t 01:00 م - 01:50 م @r 423 @n  2 @t 02:00 م - 02:50 م @r 423 @n  4 @t 05:00 م - 05:50 م @r 423"/><input id="myForm:offeredCoursesTable:178:examPeriod" name="myForm:offeredCoursesTable:178:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">أصل 3310</td>
+<td data-th="                                    
+                                ">دلالات الألفاظ 1</td>
+<td data-th="                                    
+                                ">320</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'179');return false;">التفاصيل<input id="myForm:offeredCoursesTable:179:instructor" name="myForm:offeredCoursesTable:179:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:179:section" name="myForm:offeredCoursesTable:179:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r 424 @n  1 @t 09:00 ص - 09:50 ص @r 424 @n  4 @t 01:00 م - 01:50 م @r 119"/><input id="myForm:offeredCoursesTable:179:examPeriod" name="myForm:offeredCoursesTable:179:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">أصل 3310</td>
+<td data-th="                                    
+                                ">دلالات الألفاظ 1</td>
+<td data-th="                                    
+                                ">321</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'180');return false;">التفاصيل<input id="myForm:offeredCoursesTable:180:instructor" name="myForm:offeredCoursesTable:180:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:180:section" name="myForm:offeredCoursesTable:180:section" type="hidden" value=" 1 @t 01:00 م - 01:50 م @r 424 @n  1 @t 02:00 م - 02:50 م @r 424 @n  4 @t 05:00 م - 05:50 م @r 424"/><input id="myForm:offeredCoursesTable:180:examPeriod" name="myForm:offeredCoursesTable:180:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">أصل 3310</td>
+<td data-th="                                    
+                                ">دلالات الألفاظ 1</td>
+<td data-th="                                    
+                                ">322</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'181');return false;">التفاصيل<input id="myForm:offeredCoursesTable:181:instructor" name="myForm:offeredCoursesTable:181:instructor" type="hidden" value="عبدالعزيز سعد ساعد الصبحي"/><input id="myForm:offeredCoursesTable:181:section" name="myForm:offeredCoursesTable:181:section" type="hidden" value=" 2 @t 08:00 ص - 08:50 ص @r 425 @n  1 @t 10:00 ص - 10:50 ص @r 425 @n  1 @t 11:00 ص - 11:50 ص @r 425"/><input id="myForm:offeredCoursesTable:181:examPeriod" name="myForm:offeredCoursesTable:181:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">أصل 3310</td>
+<td data-th="                                    
+                                ">دلالات الألفاظ 1</td>
+<td data-th="                                    
+                                ">323</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'182');return false;">التفاصيل<input id="myForm:offeredCoursesTable:182:instructor" name="myForm:offeredCoursesTable:182:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:182:section" name="myForm:offeredCoursesTable:182:section" type="hidden" value=" 5 @t 10:00 ص - 10:50 ص @r 12 @n  5 @t 11:00 ص - 11:50 ص @r 12 @n  1 @t 01:00 م - 01:50 م @r 104"/><input id="myForm:offeredCoursesTable:182:examPeriod" name="myForm:offeredCoursesTable:182:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">أصل 3310</td>
+<td data-th="                                    
+                                ">دلالات الألفاظ 1</td>
+<td data-th="                                    
+                                ">324</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">3</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'183');return false;">التفاصيل<input id="myForm:offeredCoursesTable:183:instructor" name="myForm:offeredCoursesTable:183:instructor" type="hidden" value="سيف الدين الياس حمدتو ارباب"/><input id="myForm:offeredCoursesTable:183:section" name="myForm:offeredCoursesTable:183:section" type="hidden" value=" 5 @t 08:00 ص - 08:50 ص @r 13 @n  5 @t 09:00 ص - 09:50 ص @r 13 @n  2 @t 11:00 ص - 11:50 ص @r 13"/><input id="myForm:offeredCoursesTable:183:examPeriod" name="myForm:offeredCoursesTable:183:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3031</td>
+<td data-th="                                    
+                                ">نظام العمل والتأمينات الاجتماعية</td>
+<td data-th="                                    
+                                ">388</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'184');return false;">التفاصيل<input id="myForm:offeredCoursesTable:184:instructor" name="myForm:offeredCoursesTable:184:instructor" type="hidden" value="أسعد عبدالحميد ابراهيم محمد"/><input id="myForm:offeredCoursesTable:184:section" name="myForm:offeredCoursesTable:184:section" type="hidden" value=" 2 @t 09:00 ص - 09:50 ص @r 419"/><input id="myForm:offeredCoursesTable:184:examPeriod" name="myForm:offeredCoursesTable:184:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3031</td>
+<td data-th="                                    
+                                ">نظام العمل والتأمينات الاجتماعية</td>
+<td data-th="                                    
+                                ">389</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'185');return false;">التفاصيل<input id="myForm:offeredCoursesTable:185:instructor" name="myForm:offeredCoursesTable:185:instructor" type="hidden" value="ضيف الله خالد شنيف الصبحي"/><input id="myForm:offeredCoursesTable:185:section" name="myForm:offeredCoursesTable:185:section" type="hidden" value=" 2 @t 02:00 م - 02:50 م @r 419"/><input id="myForm:offeredCoursesTable:185:examPeriod" name="myForm:offeredCoursesTable:185:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3031</td>
+<td data-th="                                    
+                                ">نظام العمل والتأمينات الاجتماعية</td>
+<td data-th="                                    
+                                ">390</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'186');return false;">التفاصيل<input id="myForm:offeredCoursesTable:186:instructor" name="myForm:offeredCoursesTable:186:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:186:section" name="myForm:offeredCoursesTable:186:section" type="hidden" value=" 4 @t 01:00 م - 01:50 م @r 120"/><input id="myForm:offeredCoursesTable:186:examPeriod" name="myForm:offeredCoursesTable:186:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3031</td>
+<td data-th="                                    
+                                ">نظام العمل والتأمينات الاجتماعية</td>
+<td data-th="                                    
+                                ">391</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'187');return false;">التفاصيل<input id="myForm:offeredCoursesTable:187:instructor" name="myForm:offeredCoursesTable:187:instructor" type="hidden" value="ضيف الله خالد شنيف الصبحي"/><input id="myForm:offeredCoursesTable:187:section" name="myForm:offeredCoursesTable:187:section" type="hidden" value=" 2 @t 04:00 م - 04:50 م @r 423"/><input id="myForm:offeredCoursesTable:187:examPeriod" name="myForm:offeredCoursesTable:187:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3031</td>
+<td data-th="                                    
+                                ">نظام العمل والتأمينات الاجتماعية</td>
+<td data-th="                                    
+                                ">392</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'188');return false;">التفاصيل<input id="myForm:offeredCoursesTable:188:instructor" name="myForm:offeredCoursesTable:188:instructor" type="hidden" value="سعد جمعان مفرج الخالدي"/><input id="myForm:offeredCoursesTable:188:section" name="myForm:offeredCoursesTable:188:section" type="hidden" value=" 4 @t 10:00 ص - 10:50 ص @r 424"/><input id="myForm:offeredCoursesTable:188:examPeriod" name="myForm:offeredCoursesTable:188:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3031</td>
+<td data-th="                                    
+                                ">نظام العمل والتأمينات الاجتماعية</td>
+<td data-th="                                    
+                                ">393</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'189');return false;">التفاصيل<input id="myForm:offeredCoursesTable:189:instructor" name="myForm:offeredCoursesTable:189:instructor" type="hidden" value="أسعد عبدالحميد ابراهيم محمد"/><input id="myForm:offeredCoursesTable:189:section" name="myForm:offeredCoursesTable:189:section" type="hidden" value=" 4 @t 03:00 م - 03:50 م @r 424"/><input id="myForm:offeredCoursesTable:189:examPeriod" name="myForm:offeredCoursesTable:189:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3031</td>
+<td data-th="                                    
+                                ">نظام العمل والتأمينات الاجتماعية</td>
+<td data-th="                                    
+                                ">394</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'190');return false;">التفاصيل<input id="myForm:offeredCoursesTable:190:instructor" name="myForm:offeredCoursesTable:190:instructor" type="hidden" value="لم يحدد من الكلية"/><input id="myForm:offeredCoursesTable:190:section" name="myForm:offeredCoursesTable:190:section" type="hidden" value=" 1 @t 01:00 م - 01:50 م @r 120"/><input id="myForm:offeredCoursesTable:190:examPeriod" name="myForm:offeredCoursesTable:190:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3031</td>
+<td data-th="                                    
+                                ">نظام العمل والتأمينات الاجتماعية</td>
+<td data-th="                                    
+                                ">395</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'191');return false;">التفاصيل<input id="myForm:offeredCoursesTable:191:instructor" name="myForm:offeredCoursesTable:191:instructor" type="hidden" value="عادل عبدالحميد محمد الفجال"/><input id="myForm:offeredCoursesTable:191:section" name="myForm:offeredCoursesTable:191:section" type="hidden" value=" 1 @t 11:00 ص - 11:50 ص @r 12"/><input id="myForm:offeredCoursesTable:191:examPeriod" name="myForm:offeredCoursesTable:191:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3031</td>
+<td data-th="                                    
+                                ">نظام العمل والتأمينات الاجتماعية</td>
+<td data-th="                                    
+                                ">396</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">1</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'192');return false;">التفاصيل<input id="myForm:offeredCoursesTable:192:instructor" name="myForm:offeredCoursesTable:192:instructor" type="hidden" value="عادل عبدالحميد محمد الفجال"/><input id="myForm:offeredCoursesTable:192:section" name="myForm:offeredCoursesTable:192:section" type="hidden" value=" 1 @t 08:00 ص - 08:50 ص @r 13"/><input id="myForm:offeredCoursesTable:192:examPeriod" name="myForm:offeredCoursesTable:192:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3032</td>
+<td data-th="                                    
+                                "> الصياغة القانونية</td>
+<td data-th="                                    
+                                ">361</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'193');return false;">التفاصيل<input id="myForm:offeredCoursesTable:193:instructor" name="myForm:offeredCoursesTable:193:instructor" type="hidden" value="مهند خالد عاطي العقيلي"/><input id="myForm:offeredCoursesTable:193:section" name="myForm:offeredCoursesTable:193:section" type="hidden" value=" 4 @t 10:00 ص - 10:50 ص @r 419 @n  4 @t 11:00 ص - 11:50 ص @r 419"/><input id="myForm:offeredCoursesTable:193:examPeriod" name="myForm:offeredCoursesTable:193:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3032</td>
+<td data-th="                                    
+                                "> الصياغة القانونية</td>
+<td data-th="                                    
+                                ">362</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'194');return false;">التفاصيل<input id="myForm:offeredCoursesTable:194:instructor" name="myForm:offeredCoursesTable:194:instructor" type="hidden" value="احمد صالح عثمان الزهراني"/><input id="myForm:offeredCoursesTable:194:section" name="myForm:offeredCoursesTable:194:section" type="hidden" value=" 4 @t 03:00 م - 03:50 م @r 419 @n  4 @t 04:00 م - 04:50 م @r 419"/><input id="myForm:offeredCoursesTable:194:examPeriod" name="myForm:offeredCoursesTable:194:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3032</td>
+<td data-th="                                    
+                                "> الصياغة القانونية</td>
+<td data-th="                                    
+                                ">363</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'195');return false;">التفاصيل<input id="myForm:offeredCoursesTable:195:instructor" name="myForm:offeredCoursesTable:195:instructor" type="hidden" value="تاج السر عبدالمطلب محمد فقير"/><input id="myForm:offeredCoursesTable:195:section" name="myForm:offeredCoursesTable:195:section" type="hidden" value=" 4 @t 08:00 ص - 08:50 ص @r 423 @n  4 @t 09:00 ص - 09:50 ص @r 423"/><input id="myForm:offeredCoursesTable:195:examPeriod" name="myForm:offeredCoursesTable:195:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3032</td>
+<td data-th="                                    
+                                "> الصياغة القانونية</td>
+<td data-th="                                    
+                                ">364</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'196');return false;">التفاصيل<input id="myForm:offeredCoursesTable:196:instructor" name="myForm:offeredCoursesTable:196:instructor" type="hidden" value="احمد صالح عثمان الزهراني"/><input id="myForm:offeredCoursesTable:196:section" name="myForm:offeredCoursesTable:196:section" type="hidden" value=" 4 @t 01:00 م - 01:50 م @r 423 @n  4 @t 02:00 م - 02:50 م @r 423"/><input id="myForm:offeredCoursesTable:196:examPeriod" name="myForm:offeredCoursesTable:196:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3032</td>
+<td data-th="                                    
+                                "> الصياغة القانونية</td>
+<td data-th="                                    
+                                ">365</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'197');return false;">التفاصيل<input id="myForm:offeredCoursesTable:197:instructor" name="myForm:offeredCoursesTable:197:instructor" type="hidden" value="فهد محمود احمد السيسي"/><input id="myForm:offeredCoursesTable:197:section" name="myForm:offeredCoursesTable:197:section" type="hidden" value=" 5 @t 08:00 ص - 08:50 ص @r 424 @n  5 @t 09:00 ص - 09:50 ص @r 424"/><input id="myForm:offeredCoursesTable:197:examPeriod" name="myForm:offeredCoursesTable:197:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3032</td>
+<td data-th="                                    
+                                "> الصياغة القانونية</td>
+<td data-th="                                    
+                                ">366</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'198');return false;">التفاصيل<input id="myForm:offeredCoursesTable:198:instructor" name="myForm:offeredCoursesTable:198:instructor" type="hidden" value="فهد محمود احمد السيسي"/><input id="myForm:offeredCoursesTable:198:section" name="myForm:offeredCoursesTable:198:section" type="hidden" value=" 5 @t 01:00 م - 01:50 م @r 424 @n  5 @t 02:00 م - 02:50 م @r 424"/><input id="myForm:offeredCoursesTable:198:examPeriod" name="myForm:offeredCoursesTable:198:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3032</td>
+<td data-th="                                    
+                                "> الصياغة القانونية</td>
+<td data-th="                                    
+                                ">367</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'199');return false;">التفاصيل<input id="myForm:offeredCoursesTable:199:instructor" name="myForm:offeredCoursesTable:199:instructor" type="hidden" value="فهد محمود احمد السيسي"/><input id="myForm:offeredCoursesTable:199:section" name="myForm:offeredCoursesTable:199:section" type="hidden" value=" 5 @t 10:00 ص - 10:50 ص @r 425 @n  5 @t 11:00 ص - 11:50 ص @r 425"/><input id="myForm:offeredCoursesTable:199:examPeriod" name="myForm:offeredCoursesTable:199:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW1" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3032</td>
+<td data-th="                                    
+                                "> الصياغة القانونية</td>
+<td data-th="                                    
+                                ">368</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'200');return false;">التفاصيل<input id="myForm:offeredCoursesTable:200:instructor" name="myForm:offeredCoursesTable:200:instructor" type="hidden" value="معاذ علي حسن القرني"/><input id="myForm:offeredCoursesTable:200:section" name="myForm:offeredCoursesTable:200:section" type="hidden" value=" 2 @t 08:00 ص - 08:50 ص @r 12 @n  2 @t 09:00 ص - 09:50 ص @r 12"/><input id="myForm:offeredCoursesTable:200:examPeriod" name="myForm:offeredCoursesTable:200:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+<tr class="ROW2" style="display: none;">
+<td data-th="                                    
+                                ">نظم 3032</td>
+<td data-th="                                    
+                                "> الصياغة القانونية</td>
+<td data-th="                                    
+                                ">369</td>
+<td data-th="                                    
+                                ">نظري</td>
+<td data-th="                                    
+                                ">2</td>
+<td data-th="                                    
+                                "><span style="color:">مفتوحة</span></td>
+<td data-th=""><a href="" onclick="javascript:showToolTip(event,'201');return false;">التفاصيل<input id="myForm:offeredCoursesTable:201:instructor" name="myForm:offeredCoursesTable:201:instructor" type="hidden" value="معاذ علي حسن القرني"/><input id="myForm:offeredCoursesTable:201:section" name="myForm:offeredCoursesTable:201:section" type="hidden" value=" 2 @t 01:00 م - 01:50 م @r 112 @n  2 @t 02:00 م - 02:50 م @r 112"/><input id="myForm:offeredCoursesTable:201:examPeriod" name="myForm:offeredCoursesTable:201:examPeriod" type="hidden" value=""/></a></td>
+</tr>
+</tbody>
+</table>
+</td>
+</tr>
+</tbody></table>
+</td>
+</tr>
+<tr>
+<td><div id="tableNB"><table align="center" border="0" cellpadding="0" cellspacing="0" width="28%"><tbody><tr><td height="10"></td></tr><tr><td align="center" width="24"><a href="" id="backHref" onclick="javascript:startMoveTimer(event,'back',0);return false;" style="display: none;"><img border="0" src="/iu/images/nexts.gif"/></a></td><td align="center"><span id="numbers"><span class="selectNumber" id="spanNumbers1">1</span>  <span id="spanNumbers2"><a href="" onclick="javascript:startMoveTimer(event,'no',2);return false;">2</a></span>  <span id="spanNumbers3"><a href="" onclick="javascript:startMoveTimer(event,'no',3);return false;">3</a></span>  <span id="spanNumbers4"><a href="" onclick="javascript:startMoveTimer(event,'no',4);return false;">4</a></span>  </span></td><td width="40"><a href="" id="nextHref" onclick="javascript:startMoveTimer(event,'next',0);return false;"><img border="0" src="/iu/images/backs.gif"/></a></td></tr></tbody></table></div></td>
+</tr>
+</tbody></table>
+<br/><table align="left" border="0" cellpadding="0" cellspacing="0" style="width:10%; word-break: keep-all;">
+<tbody><tr>
+<td>
+<a href="#" onclick="mojarra.jsfcljs(document.getElementById('myForm'),{'myForm:j_id_id341':'myForm:j_id_id341'},'');return false"><span class="BUTTON_LINK">رجوع</span></a>
+</td>
+</tr>
+</tbody></table>
+<input autocomplete="off" id="j_id_id0:javax.faces.ViewState:4" name="javax.faces.ViewState" type="hidden" value="-3943220741370930925:8710409946081140391"/>
+</form>
+<script language="javascript" type="text/javascript">
+      tableIndex('myForm:offeredCoursesTable','tableDiv','tableNB','Ar');
+   </script>
+</td>
+</tr>
+</tbody></table>
+<div class="footer fixed" id="copyright">
+<div class="container">
+<div class="row">
+<div class="col-lg-6">
+<div class="copytxt"><span id="GEN_ALL_RIGHTS_RESERVED_FOR_KKU">جميع الحقوق محفوظة للجامعة الإسلامية 2015</span></div>
+</div>
+<div class="col-lg-6">
+<ul class="socialicons">
+<li class="facebook"><a href="http://fb.com/iu.edu.sa" title="facebook"><i class="fa fa-facebook"></i></a></li>
+<li class="twitter"><a href="http://twitter.com/iu_edu" title="Twitter"><i class="fa fa-twitter"></i></a></li>
+<li class="youtube"><a href="http://youtube.com/IslamicUniversitySA" title="Youtube channel"><i class="fa fa-youtube"></i></a></li>
+<li class="flickr"><a href="http://instagram.com/iu_edu_sa/" title="flickr"><i class="fa fa-instagram"></i></a></li>
+</ul>
+</div>
+</div>
+</div>
+</div>
+<script type="text/javascript">
+    function rowOverFlow() {
+            var headertext = [],
+            headers = document.querySelectorAll(".rowFlow th"),
+            tablerows = document.querySelectorAll(".rowFlow th"),
+            tablebody = document.querySelector(".rowFlow tbody");
+    
+            for(var i = 0; i < headers.length; i++) {
+              var current = headers[i];
+              headertext.push(current.textContent.replace(/\r?\n|\r/,""));
+            } 
+            for (var i = 0, row; row = tablebody.rows[i]; i++) {
+              for (var j = 0, col; col = row.cells[j]; j++) {
+                    col.setAttribute("data-th", headertext[j]);
+              } 
+            }
+    }
+    function rowOverFlow2() {
+            var headertext = [],
+            headers = document.querySelectorAll(".rowFlow2 th"),
+            tablerows = document.querySelectorAll(".rowFlow2 th"),
+            tablebody = document.querySelector(".rowFlow2 tbody");
+    
+            for(var i = 0; i < headers.length; i++) {
+              var current = headers[i];
+              headertext.push(current.textContent.replace(/\r?\n|\r/,""));
+            } 
+            for (var i = 0, row; row = tablebody.rows[i]; i++) {
+              for (var j = 0, col; col = row.cells[j]; j++) {
+                    col.setAttribute("data-th", headertext[j]);
+              } 
+            }
+    }
+    </script>
+<script>
+        window.addEventListener("load", rowOverFlow); window.addEventListener("load", rowOverFlow2);
+    </script>
+<!-- Mainly scripts -->
+<!-- Bootstrap 4 needs jQuery >= 1.9; load 3.1.1 for it, then restore the page jQuery (1.8.2, used by PrimeUI) -->
+<script src=" https://cdn.iu.edu.sa/theme/INSPINIA/js/jquery-3.1.1.min.js"></script>
+<script src=" https://cdn.iu.edu.sa/theme/INSPINIA/js/popper.min.js"></script>
+<script src=" https://cdn.iu.edu.sa/theme/INSPINIA/js/bootstrap.js"></script>
+<script src=" https://cdn.iu.edu.sa/theme/INSPINIA/js/plugins/slimscroll/jquery.slimscroll.min.js"></script>
+<script>jQuery.noConflict(true);</script>
+</td></tr></tbody>
