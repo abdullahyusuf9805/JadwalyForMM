@@ -1109,38 +1109,93 @@ if parsed_df.empty:
 # =========================================================================================================================
 # =========================================================================================================================
 # ==========================================
-# 9. PURE NATIVE STREAMLIT FILTERS (Checkboxes + Global Included/Excepted Hours + URL Persistence)
+# 9. PURE NATIVE STREAMLIT FILTERS (Auto-Saved Across Devices via filters.json + GitHub)
 # ==========================================
 import json
-import zlib
+import threading
+
+FILTERS_FILE = "filters.json"
 
 for exp_key in ["exp_day", "exp_avail", "exp_halls", "exp_teachers"]:
     if exp_key not in st.session_state:
         st.session_state[exp_key] = False
 
 
-def _encode_filters(data):
-    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    return base64.urlsafe_b64encode(zlib.compress(raw, level=9)).decode("ascii").rstrip("=")
+@st.cache_resource
+def _get_filter_sync_manager():
+    return {
+        "lock": threading.Lock(),
+        "push_lock": threading.Lock(),
+        "timer": None,
+        "last_json": None,
+        "boot_loaded": False,
+    }
 
 
-def _decode_filters(token):
-    try:
-        pad = "=" * (-len(token) % 4)
-        raw = zlib.decompress(base64.urlsafe_b64decode(token + pad))
-        data = json.loads(raw.decode("utf-8"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
+def _load_persisted_filters():
+    sync_mgr = _get_filter_sync_manager()
+
+    # On cold server start, pull the latest filters.json from GitHub if configured
+    if not sync_mgr["boot_loaded"]:
+        with sync_mgr["lock"]:
+            if not sync_mgr["boot_loaded"]:
+                if "GITHUB_TOKEN" in st.secrets and "GITHUB_REPO" in st.secrets:
+                    try:
+                        g = Github(st.secrets["GITHUB_TOKEN"])
+                        repo = g.get_repo(st.secrets["GITHUB_REPO"])
+                        remote_file = repo.get_contents(FILTERS_FILE)
+                        remote_text = remote_file.decoded_content.decode("utf-8")
+                        if remote_text.strip():
+                            with open(FILTERS_FILE, "w", encoding="utf-8") as f:
+                                f.write(remote_text)
+                    except Exception:
+                        pass
+                sync_mgr["boot_loaded"] = True
+
+    if os.path.exists(FILTERS_FILE):
+        try:
+            with open(FILTERS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+    return {}
 
 
-# Restore saved filters from the URL once whenever a new session/reconnect starts
+def _schedule_github_filter_push(json_str):
+    if "GITHUB_TOKEN" not in st.secrets or "GITHUB_REPO" not in st.secrets:
+        return
+
+    token = st.secrets["GITHUB_TOKEN"]
+    repo_name = st.secrets["GITHUB_REPO"]
+    sync_mgr = _get_filter_sync_manager()
+
+    def _bg_push(payload_text):
+        with sync_mgr["push_lock"]:
+            # Skip if a newer filter change has already superseded this payload
+            if payload_text != sync_mgr["last_json"]:
+                return
+            try:
+                g = Github(token)
+                repo = g.get_repo(repo_name)
+                push_to_github(repo, FILTERS_FILE, payload_text, "Auto-saved timetable filters")
+            except Exception:
+                pass
+
+    with sync_mgr["lock"]:
+        if sync_mgr["timer"] is not None:
+            sync_mgr["timer"].cancel()
+        timer = threading.Timer(3.0, _bg_push, args=(json_str,))
+        timer.daemon = True
+        sync_mgr["timer"] = timer
+        timer.start()
+
+
+# Restore saved filters once whenever a new browser session or device connects
 if not st.session_state.get("_filters_restored"):
     st.session_state["_filters_restored"] = True
-    url_token = st.query_params.get("f", "")
-    if isinstance(url_token, list):
-        url_token = url_token[0] if url_token else ""
-    saved_filters = _decode_filters(url_token) if url_token else {}
+    st.session_state["_filters_just_restored"] = True
+    saved_filters = _load_persisted_filters()
 
     for k, val in saved_filters.items():
         if k.startswith("slide_") or k == "prev_slide_2":
@@ -1607,36 +1662,72 @@ for subj, rules in subject_rules.items():
         ]
 
 
-# Persist all non-default filters into the URL query string (?f=...)
-def save_filters_to_url(subjects_list):
-    defaults = {
-        "preset_all": False,
-        "preset_morning": False,
-        "preset_evening": False,
-        "preset_except_mon": False,
-        "preset_only_mon": False,
-        "global_included": "",
-        "global_exceptions": "",
-        "prev_slide_2": [8, 12],
-        "avail_opened": True,
-        "avail_enrolled": True,
-        "avail_closed": False,
-        "global_ban_halls": [],
-        "global_req_halls": [],
-        "global_ban_shubas": [],
-        "global_req_shubas": [],
-    }
+def _reset_all_filters_callback(subjects_list):
+    for k in [
+        "preset_all",
+        "preset_morning",
+        "preset_evening",
+        "preset_except_mon",
+        "preset_only_mon",
+    ]:
+        st.session_state[k] = False
+    st.session_state["global_included"] = ""
+    st.session_state["global_exceptions"] = ""
     for d in range(1, 6):
-        defaults[f"chk_{d}"] = True
-        defaults[f"slide_{d}"] = [8, 12]
+        st.session_state[f"chk_{d}"] = True
+        st.session_state[f"slide_{d}"] = (8, 12)
+    st.session_state["prev_slide_2"] = (8, 12)
+    st.session_state["avail_opened"] = True
+    st.session_state["avail_enrolled"] = True
+    st.session_state["avail_closed"] = False
+    for k in [
+        "global_ban_halls",
+        "global_req_halls",
+        "global_ban_shubas",
+        "global_req_shubas",
+    ]:
+        st.session_state[k] = []
+    for subj in subjects_list:
+        st.session_state[f"ban_{subj}"] = []
+        st.session_state[f"req_{subj}"] = []
+
+
+st.sidebar.button(
+    "🔄 Reset All Filters",
+    use_container_width=True,
+    on_click=_reset_all_filters_callback,
+    args=(all_subjects,),
+)
+
+
+def save_filters_persistently(subjects_list):
+    keys_to_save = [
+        "preset_all",
+        "preset_morning",
+        "preset_evening",
+        "preset_except_mon",
+        "preset_only_mon",
+        "global_included",
+        "global_exceptions",
+        "prev_slide_2",
+        "avail_opened",
+        "avail_enrolled",
+        "avail_closed",
+        "global_ban_halls",
+        "global_req_halls",
+        "global_ban_shubas",
+        "global_req_shubas",
+    ]
+    for d in range(1, 6):
+        keys_to_save.append(f"chk_{d}")
+        keys_to_save.append(f"slide_{d}")
 
     payload = {}
-    for k, default_val in defaults.items():
-        cur = st.session_state.get(k, default_val)
-        if isinstance(cur, tuple):
-            cur = list(cur)
-        if cur != default_val:
-            payload[k] = cur
+    for k in keys_to_save:
+        val = st.session_state.get(k)
+        if isinstance(val, tuple):
+            val = list(val)
+        payload[k] = val
 
     for subj in subjects_list:
         for prefix in ("ban_", "req_"):
@@ -1645,14 +1736,30 @@ def save_filters_to_url(subjects_list):
             if cur:
                 payload[k] = list(cur)
 
-    if payload:
-        token = _encode_filters(payload)
-        if st.query_params.get("f") != token:
-            st.query_params["f"] = token
-    elif "f" in st.query_params:
-        del st.query_params["f"]
-        
-save_filters_to_url(all_subjects)
+    json_str = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
+    sync_mgr = _get_filter_sync_manager()
+
+    # Do not trigger a write/push right after restoring from disk/GitHub on page open
+    if st.session_state.get("_filters_just_restored"):
+        st.session_state["_filters_just_restored"] = False
+        if sync_mgr["last_json"] is None:
+            sync_mgr["last_json"] = json_str
+        return
+
+    if json_str == sync_mgr["last_json"]:
+        return
+
+    with sync_mgr["lock"]:
+        sync_mgr["last_json"] = json_str
+        try:
+            with open(FILTERS_FILE, "w", encoding="utf-8") as f:
+                f.write(json_str)
+        except Exception:
+            pass
+
+    _schedule_github_filter_push(json_str)
+
+save_filters_persistently(all_subjects)
 
 # ==========================================
 # 11B. SIDEBAR - COPY TEACHERS LIST
@@ -1729,6 +1836,7 @@ with st.sidebar.expander("📋 Copy Teachers List", expanded=False):
 
     final_teachers_text = "\n\n".join(blocks_text)
     st.code(final_teachers_text, language=None)
+
 
 # ==========================================
 # 12. DATA GROUPING & SOLVER
