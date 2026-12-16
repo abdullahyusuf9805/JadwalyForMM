@@ -1003,7 +1003,7 @@ with st.sidebar.container(border=True):
 # ==========================================
 # 6. READ SCRAPED DATA (CRITICAL)
 # ==========================================
-raw_df = pd.DataFrame() 
+raw_df = pd.DataFrame()
 if st.session_state.live_html_data:
     raw_df = parse_html_to_dataframe(st.session_state.live_html_data)
 elif os.path.exists("data.html"):
@@ -1021,6 +1021,29 @@ if raw_df is None or raw_df.empty:
         if os.path.exists("error_screenshot.png"):
             st.image("error_screenshot.png", caption="Bot's view during the last failed attempt:")
     st.stop()
+
+# Override STATUS to "مسجلة" for enrolled sections (applies to Excel export + B. Excel View)
+enrolled_ids_str = st.session_state.get("auto_enrolled", "")
+enrolled_ids = [
+    str(int(s.strip())) if s.strip().isdigit() else s.strip()
+    for s in enrolled_ids_str.split(",")
+    if s.strip()
+]
+
+if not enrolled_ids and os.path.exists("enrolled.html"):
+    with open("enrolled.html", "r", encoding="utf-8") as f:
+        soup_enc = BeautifulSoup(f.read(), "html.parser")
+        for tr in soup_enc.find_all("tr", class_=lambda c: c in ["ROW1", "ROW2"]):
+            cols = tr.find_all("td", recursive=False)
+            if len(cols) >= 4:
+                sh = cols[3].text.strip()
+                if sh.isdigit():
+                    enrolled_ids.append(str(int(sh)))
+
+if "STATUS" in raw_df.columns and enrolled_ids:
+    raw_df.loc[
+        raw_df["ID"].astype(str).str.strip().isin(enrolled_ids), "STATUS"
+    ] = "مسجلة"
 
 
 # ==========================================
@@ -2173,7 +2196,7 @@ else:
 # =============================================================================================================================
 # =============================================================================================================================
 
-# --- 1. VISUAL VIEW SUBHEADING & TABLE ---
+    # --- 1. VISUAL VIEW SUBHEADING & TABLE ---
     st.subheader("A. Visual View")
     
     active_hours = set()
@@ -2215,7 +2238,7 @@ else:
                         row_cell_meta[c_idx - 1] = {"day": b["day"], "hour": hour}
 
         for idx, c in enumerate(row_cells):
-            day_num = idx + 1 # 1: Sunday, 2: Monday, etc.
+            day_num = idx + 1  # 1: Sunday, 2: Monday, etc.
             
             # Special slot for Monday (2) at 10 AM (10) set to exact hex #220306
             if not c and day_num == 2 and hour == 10:
@@ -2248,7 +2271,7 @@ else:
 
     excel_rows_html = ""
     for s in active_sched:
-        status_val = s.get('status', 'مفتوحة')
+        status_val = str(s.get('status', 'مفتوحة')).strip()
         teacher_val = s.get('teacher', '')
         venue_val = s.get('venue', '')
         hall_val = str(s.get('hall', '')).replace('ش', '').replace('SHR', '').strip()
@@ -2256,9 +2279,17 @@ else:
         name_val = s.get('name', '')
         code_val = s.get('code', '')
 
+        is_enrolled_status = (status_val == "مسجلة")
+        status_color = "#75d466" if is_enrolled_status else "#ffffff"
+        status_weight = "bold" if is_enrolled_status else "normal"
+
         excel_rows_html += "<tr>"
-        # Standard black background for columns 1 to 5
-        excel_rows_html += f'<td style="background-color: #000000; color: #ffffff; border: 1px solid #333333;">{status_val}</td>'
+        # Status cell highlights "مسجلة" in bold green
+        excel_rows_html += (
+            f'<td style="background-color: #000000; color: {status_color} !important; '
+            f'font-weight: {status_weight} !important; border: 1px solid #333333;">{status_val}</td>'
+        )
+        # Standard black background for columns 2 to 5
         excel_rows_html += f'<td style="background-color: #000000; color: #ffffff; border: 1px solid #333333;">{teacher_val}</td>'
         excel_rows_html += f'<td style="background-color: #000000; color: #ffffff; border: 1px solid #333333;">{venue_val}</td>'
         excel_rows_html += f'<td style="background-color: #000000; color: #ffffff; border: 1px solid #333333;">{hall_val}</td>'
@@ -2285,7 +2316,7 @@ else:
             text-align: center !important;
             vertical-align: middle !important;
             border-radius: 0px !important;
-            color: #ffffff !important;
+            color: #ffffff;
         }}
         .custom-excel-table th {{
             background-color: #212121 !important;
@@ -2315,5 +2346,5 @@ else:
     st.markdown(excel_table_html, unsafe_allow_html=True)
 
 # =============================================================================================================================
-# =============================================================================================================================    
-# =============================================================================================================================    
+# =============================================================================================================================
+# =============================================================================================================================
