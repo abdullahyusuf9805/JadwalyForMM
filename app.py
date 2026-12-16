@@ -849,7 +849,7 @@ def save_and_push_scraped_data(raw_live_html, raw_enrolled_html, auto_enrolled, 
         except Exception as github_e:
             st.session_state.sync_notice = ("warning", f"Saved Sucessfully: {github_e}")
     else:
-        st.session_state.sync_notice = ("success", "Saved Sucessfully!)
+        st.session_state.sync_notice = ("success", "Saved Successfully!")
 
     if os.path.exists("error_screenshot.png"):
         os.remove("error_screenshot.png")
