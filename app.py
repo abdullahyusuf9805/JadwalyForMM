@@ -857,15 +857,69 @@ def save_and_push_scraped_data(raw_live_html, raw_enrolled_html, auto_enrolled, 
 # ==========================================
 # 5. SIDEBAR - FETCH PORTAL DATA (CONTAINER)
 # ==========================================
+if "sso_logged_in" not in st.session_state:
+    st.session_state.sso_logged_in = False
+if "portal_user" not in st.session_state:
+    st.session_state.portal_user = ""
+if "sync_notice" not in st.session_state:
+    st.session_state.sync_notice = None
+
 with st.sidebar.container(border=True):
     st.markdown("### 🌐 Sync Data From Portal")
-    
+
+    # Show status feedback from the previous sync rerun
+    if st.session_state.get("sync_notice"):
+        notice_type, notice_msg = st.session_state.sync_notice
+        if notice_type == "success":
+            st.success(notice_msg)
+        elif notice_type == "warning":
+            st.warning(notice_msg)
+        else:
+            st.error(notice_msg)
+        st.session_state.sync_notice = None
+
+    # Auto-clean flag if Chromium closed/crashed in the background
+    if st.session_state.sso_logged_in and not is_driver_alive(st.session_state.live_driver):
+        close_portal_session()
+
+    # --- PHASE 3: SSO Parked & Active (1-Click Fast Sync) ---
+    if st.session_state.sso_logged_in:
+        st.markdown(
+            f"<p style='color: #75d466; font-size: 13px; padding-bottom: 14px;'>"
+            f"🟢 SSO Connected ({st.session_state.portal_user}) — Ready for 1-click sync"
+            f"</p>",
+            unsafe_allow_html=True,
+        )
+
+        if st.button("⚡ Sync Now (1-Click)", type="primary", use_container_width=True):
+            with st.spinner("Quick syncing from eRegister..."):
+                try:
+                    raw_live_html, raw_enrolled_html, auto_enrolled = scrape_eregister_from_active_sso(
+                        st.session_state.portal_user
+                    )
+                    save_and_push_scraped_data(
+                        raw_live_html,
+                        raw_enrolled_html,
+                        auto_enrolled,
+                        st.session_state.portal_user,
+                    )
+                    st.rerun()
+                except SSOSessionExpiredError as exp_e:
+                    st.session_state.sync_notice = ("warning", f"⚠️ {exp_e}")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Quick sync failed: {e}")
+
+        if st.button("Logout / Close Browser", use_container_width=True):
+            close_portal_session()
+            st.rerun()
+
     # --- PHASE 1: Fetch Captcha Session ---
-    if not st.session_state.waiting_for_captcha:
+    elif not st.session_state.waiting_for_captcha:
         if st.button("Login And Scrap Data from Portal", use_container_width=True):
             if os.path.exists("error_screenshot.png"):
                 os.remove("error_screenshot.png")
-                
+
             with st.spinner("Connecting to sso.iu.edu.sa"):
                 try:
                     init_browser_and_get_captcha()
@@ -879,26 +933,26 @@ with st.sidebar.container(border=True):
         if st.session_state.get("captcha_img_bytes"):
             try:
                 image_stream = io.BytesIO(st.session_state.captcha_img_bytes)
-                img = Image.open(image_stream).convert("RGB") 
+                img = Image.open(image_stream).convert("RGB")
                 inverted_img = ImageOps.invert(img)
                 rgba_img = inverted_img.convert("RGBA")
                 data = rgba_img.getdata()
-                
+
                 new_data = []
                 for item in data:
                     if item[0] < 50 and item[1] < 50 and item[2] < 50:
-                        new_data.append((255, 255, 255, 0)) 
+                        new_data.append((255, 255, 255, 0))
                     else:
-                        new_data.append(item) 
-                        
+                        new_data.append(item)
+
                 rgba_img.putdata(new_data)
                 buffered = io.BytesIO()
-                rgba_img.save(buffered, format="PNG") 
+                rgba_img.save(buffered, format="PNG")
                 captcha_b64 = base64.b64encode(buffered.getvalue()).decode("utf-8")
-                
-            except Exception as e:
+
+            except Exception:
                 captcha_b64 = base64.b64encode(st.session_state.captcha_img_bytes).decode("utf-8")
-                
+
             st.markdown(
                 f"""
                 <style>
@@ -907,11 +961,11 @@ with st.sidebar.container(border=True):
                     background-position: right 6px center !important;
                     background-size: 106px 34px !important;
                     background-repeat: no-repeat !important;
-                    padding-right: 120px !important; 
+                    padding-right: 120px !important;
                 }}
                 </style>
                 """,
-                unsafe_allow_html=True
+                unsafe_allow_html=True,
             )
 
         with st.form(key="login_form", clear_on_submit=False):
@@ -919,61 +973,31 @@ with st.sidebar.container(border=True):
             portal_pass = st.text_input("Pass", type="password", placeholder="Enter Password", label_visibility="collapsed")
             user_captcha = st.text_input("CAPTCHA", placeholder="Enter Captcha Code", max_chars=5, label_visibility="collapsed")
             submit_form = st.form_submit_button("Continue", type="primary", use_container_width=True)
-            
+
         if submit_form:
             if not portal_user or not portal_pass:
                 st.error("Please enter your Student ID and Password.")
             elif not user_captcha or len(user_captcha) != 5:
                 st.error("Please enter exactly 5 digits for the CAPTCHA.")
             else:
-                with st.spinner("Fetching Data From Portal"):
+                with st.spinner("Logging into SSO & Fetching Data..."):
                     try:
-                        st.session_state.portal_user = portal_user
-                        st.session_state.portal_pass = portal_pass
-                        
-                        raw_live_html, raw_enrolled_html, auto_enrolled = submit_captcha_and_scrape(
-                            st.session_state.portal_user, 
-                            st.session_state.portal_pass, 
-                            user_captcha
+                        login_sso_with_captcha(portal_user, portal_pass, user_captcha)
+                        raw_live_html, raw_enrolled_html, auto_enrolled = scrape_eregister_from_active_sso(portal_user)
+                        save_and_push_scraped_data(
+                            raw_live_html,
+                            raw_enrolled_html,
+                            auto_enrolled,
+                            portal_user,
                         )
-
-                        # Guard: prevent overwriting data.html if no valid courses were scraped
-                        if parse_html_to_dataframe(raw_live_html).empty:
-                            raise Exception("Scraped table had no valid courses. Existing data.html was not overwritten.")
-
-                        st.session_state.live_html_data = raw_live_html
-                        st.session_state.auto_enrolled = auto_enrolled
-                        
-                        with open("data.html", "w", encoding="utf-8") as f:
-                            f.write(raw_live_html)
-
-                        enrolled_to_save = f"<!-- STUDENT_ID: {st.session_state.portal_user} -->\n{raw_enrolled_html}"
-                        with open("enrolled.html", "w", encoding="utf-8") as f:
-                            f.write(enrolled_to_save)
-                            
-                        if "GITHUB_TOKEN" in st.secrets and "GITHUB_REPO" in st.secrets:
-                            try:
-                                g = Github(st.secrets["GITHUB_TOKEN"])
-                                repo = g.get_repo(st.secrets["GITHUB_REPO"])
-                                push_to_github(repo, "data.html", raw_live_html, "Bot synced timetable <tbody>")
-                                push_to_github(repo, "enrolled.html", enrolled_to_save, "Bot synced enrolled classes <tbody>")
-                                st.success("✅ Synced and pushed both files to GitHub!")
-                            except Exception as github_e:
-                                st.warning(f"Saved locally, but GitHub push failed: {github_e}")
-                        else:
-                            st.success("✅ Saved locally (GitHub secrets not configured).")
-                        
-                        if os.path.exists("error_screenshot.png"):
-                            os.remove("error_screenshot.png")
-                            
-                        st.rerun() 
-                            
+                        st.rerun()
+                    except SSOSessionExpiredError as exp_e:
+                        st.error(f"Session expired: {exp_e}")
+                        st.stop()
                     except Exception as e:
                         st.error(f"Sync failed: {e}")
-                        if st.session_state.live_driver:
-                            st.session_state.live_driver.quit()
-                            st.session_state.live_driver = None
-                        st.session_state.waiting_for_captcha = False
+                        if not st.session_state.sso_logged_in:
+                            close_portal_session()
                         st.stop()
 
 # ==========================================
