@@ -845,11 +845,11 @@ def save_and_push_scraped_data(raw_live_html, raw_enrolled_html, auto_enrolled, 
             repo = g.get_repo(st.secrets["GITHUB_REPO"])
             push_to_github(repo, "data.html", raw_live_html, "Bot synced timetable <tbody>")
             push_to_github(repo, "enrolled.html", enrolled_to_save, "Bot synced enrolled classes <tbody>")
-            st.session_state.sync_notice = ("success", "✅ Synced and pushed to GitHub!")
+            st.session_state.sync_notice = ("success", "✅ Synced Sucessfully")
         except Exception as github_e:
-            st.session_state.sync_notice = ("warning", f"Saved locally, but GitHub push failed: {github_e}")
+            st.session_state.sync_notice = ("warning", f"Saved Sucessfully: {github_e}")
     else:
-        st.session_state.sync_notice = ("success", "✅ Saved locally (GitHub secrets not configured).")
+        st.session_state.sync_notice = ("success", "✅ Saved Sucessfully!)
 
     if os.path.exists("error_screenshot.png"):
         os.remove("error_screenshot.png")
