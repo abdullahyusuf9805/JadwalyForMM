@@ -1654,7 +1654,81 @@ def save_filters_to_url(subjects_list):
         
 save_filters_to_url(all_subjects)
 
+# ==========================================
+# 11B. SIDEBAR - COPY TEACHERS LIST
+# ==========================================
+with st.sidebar.expander("📋 Copy Teachers List", expanded=False):
+    st.markdown(
+        """
+        <style>
+            [data-testid="stSidebar"] [data-testid="stCode"] pre,
+            [data-testid="stSidebar"] [data-testid="stCode"] code {
+                direction: rtl !important;
+                text-align: right !important;
+                font-family: 'Tajawal', sans-serif !important;
+                white-space: pre-wrap !important;
+                font-size: 13px !important;
+                line-height: 1.7 !important;
+            }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
+    use_filtered_teachers = st.checkbox(
+        "Apply current filters", value=False, key="copy_teachers_filtered"
+    )
+    source_df = valid_blocks_df if use_filtered_teachers else raw_df
+
+    subject_name_map = {}
+    for subj in all_subjects:
+        row_match = raw_df[raw_df["CODE"].astype(str) == subj]
+        subject_name_map[subj] = (
+            row_match["NAME"].iloc[0] if not row_match.empty else subj
+        )
+
+    copy_scope = st.selectbox(
+        "Subject",
+        options=["All Subjects"] + all_subjects,
+        format_func=lambda x: "All Subjects" if x == "All Subjects" else subject_name_map.get(x, x),
+        key="copy_teachers_scope",
+        label_visibility="collapsed",
+    )
+
+    selected_subjects = all_subjects if copy_scope == "All Subjects" else [copy_scope]
+    blocks_text = []
+
+    for subj in selected_subjects:
+        subj_name = subject_name_map.get(subj, subj)
+        subj_rows = source_df[source_df["CODE"].astype(str) == subj]
+
+        teachers_set = set()
+        has_tbd = False
+
+        for raw_t in subj_rows["TEACHER"].fillna("").astype(str):
+            t = raw_t.strip()
+            if not t or t.upper() == "TBD" or "لم يحدد" in t:
+                has_tbd = True
+            else:
+                teachers_set.add(t)
+
+        teachers = sorted(teachers_set)
+        lines = [f"الأساتذة المحددون لمادة {subj_name}:"]
+
+        if teachers:
+            for idx, teacher_name in enumerate(teachers, start=1):
+                lines.append(f"{idx}- {teacher_name}")
+            if has_tbd:
+                lines.append("ودكاترة لم يتم تحديدهم من قبل الكلية")
+        elif has_tbd:
+            lines.append("لم يتم تحديد الأساتذة من قبل الكلية بعد")
+        else:
+            lines.append("لا توجد شعب مطابقة للفلاتر الحالية")
+
+        blocks_text.append("\n".join(lines))
+
+    final_teachers_text = "\n\n".join(blocks_text)
+    st.code(final_teachers_text, language=None)
 
 # ==========================================
 # 12. DATA GROUPING & SOLVER
